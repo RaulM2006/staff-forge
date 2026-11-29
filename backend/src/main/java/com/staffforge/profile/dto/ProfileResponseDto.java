@@ -18,6 +18,7 @@ public class ProfileResponseDto {
     private String seniorityLevel;
     private Integer capacityPercentage;
     private String bio;
+    private String resumeUrl;
     private LocalDateTime createdAt;
     private List<EmployeeSkillResponseDto> skills;
 
@@ -36,6 +37,7 @@ public class ProfileResponseDto {
         dto.seniorityLevel = profile.getSeniorityLevel().name();
         dto.capacityPercentage = profile.getCapacityPercentage();
         dto.bio = profile.getBio();
+        dto.resumeUrl = profile.getResumeUrl();
         dto.createdAt = profile.getCreatedAt();
         dto.skills = profile.getEmployeeSkills().stream()
                 .map(EmployeeSkillResponseDto::fromEntity)
@@ -54,6 +56,7 @@ public class ProfileResponseDto {
     public String getSeniorityLevel() { return seniorityLevel; }
     public Integer getCapacityPercentage() { return capacityPercentage; }
     public String getBio() { return bio; }
+    public String getResumeUrl() { return resumeUrl; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public List<EmployeeSkillResponseDto> getSkills() { return skills; }
 }

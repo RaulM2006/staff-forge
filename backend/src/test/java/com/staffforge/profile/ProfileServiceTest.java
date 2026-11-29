@@ -10,7 +10,9 @@ import com.staffforge.profile.dto.AddSkillRequestDto;
 import com.staffforge.profile.dto.EmployeeSkillResponseDto;
 import com.staffforge.profile.dto.ProfileResponseDto;
 import com.staffforge.profile.dto.ProfileUpdateRequestDto;
+import com.staffforge.profile.exception.InvalidFileException;
 import com.staffforge.profile.exception.ProfileNotFoundException;
+import com.staffforge.profile.exception.ResumeNotFoundException;
 import com.staffforge.profile.exception.SkillAlreadyAssociatedException;
 import com.staffforge.profile.exception.SkillNotAssociatedException;
 import com.staffforge.project.SeniorityLevel;
@@ -20,6 +22,7 @@ import com.staffforge.skill.exception.SkillNotFoundException;
 import com.staffforge.user.Role;
 import com.staffforge.user.User;
 import com.staffforge.user.UserRepository;
+import com.staffforge.storage.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -28,12 +31,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
+import java.io.InputStream;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -50,6 +58,9 @@ class ProfileServiceTest {
 
     @Mock
     private SkillRepository skillRepository;
+
+    @Mock
+    private StorageService storageService;
 
     @InjectMocks
     private ProfileService profileService;
@@ -230,6 +241,114 @@ class ProfileServiceTest {
             assertThrows(SkillNotAssociatedException.class,
                     () -> profileService.removeSkillFromMyProfile("user@staffforge.dev", 30L));
             verify(employeeSkillRepository, never()).delete(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("uploadResume Tests")
+    class UploadResumeTests {
+
+        @Test
+        @DisplayName("Should successfully upload PDF resume and update profile")
+        void shouldUploadResumeSuccessfully() {
+            byte[] content = "%PDF-1.4 sample".getBytes();
+            when(userRepository.findByEmail("user@staffforge.dev")).thenReturn(Optional.of(user));
+            when(employeeProfileRepository.findByUser(user)).thenReturn(Optional.of(profile));
+            when(storageService.uploadResume(eq(10L), any(InputStream.class), eq((long) content.length), eq("application/pdf")))
+                    .thenReturn("http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf");
+            when(employeeProfileRepository.save(any(EmployeeProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            MockMultipartFile file = new MockMultipartFile(
+                    "file",
+                    "my_resume.pdf",
+                    "application/pdf",
+                    content
+            );
+
+            ProfileResponseDto response = profileService.uploadResume("user@staffforge.dev", file);
+
+            assertNotNull(response);
+            assertEquals("http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf", response.getResumeUrl());
+            assertEquals("http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf", profile.getResumeUrl());
+            verify(employeeProfileRepository, times(1)).save(profile);
+        }
+
+        @Test
+        @DisplayName("Should throw InvalidFileException when file is empty")
+        void shouldThrowWhenFileIsEmpty() {
+            MockMultipartFile emptyFile = new MockMultipartFile(
+                    "file",
+                    "empty.pdf",
+                    "application/pdf",
+                    new byte[0]
+            );
+
+            assertThrows(InvalidFileException.class,
+                    () -> profileService.uploadResume("user@staffforge.dev", emptyFile));
+            verify(storageService, never()).uploadResume(any(), any(), anyLong(), any());
+        }
+
+        @Test
+        @DisplayName("Should throw InvalidFileException when file is not PDF")
+        void shouldThrowWhenFileIsNotPdf() {
+            MockMultipartFile textFile = new MockMultipartFile(
+                    "file",
+                    "document.txt",
+                    "text/plain",
+                    "plain text content".getBytes()
+            );
+
+            assertThrows(InvalidFileException.class,
+                    () -> profileService.uploadResume("user@staffforge.dev", textFile));
+            verify(storageService, never()).uploadResume(any(), any(), anyLong(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("getResume Tests")
+    class GetResumeTests {
+
+        @Test
+        @DisplayName("Should return resume stream when resume exists")
+        void shouldReturnResumeStream() {
+            profile.setResumeUrl("http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf");
+            when(userRepository.findByEmail("user@staffforge.dev")).thenReturn(Optional.of(user));
+            when(employeeProfileRepository.findByUser(user)).thenReturn(Optional.of(profile));
+            when(storageService.extractObjectKey(profile.getResumeUrl(), 10L)).thenReturn("resumes/10/resume.pdf");
+
+            @SuppressWarnings("unchecked")
+            ResponseInputStream<GetObjectResponse> mockStream = mock(ResponseInputStream.class);
+            when(storageService.getResume("resumes/10/resume.pdf")).thenReturn(mockStream);
+
+            ResponseInputStream<GetObjectResponse> result = profileService.getResume("user@staffforge.dev");
+
+            assertNotNull(result);
+            verify(storageService, times(1)).getResume("resumes/10/resume.pdf");
+        }
+
+        @Test
+        @DisplayName("Should throw ResumeNotFoundException when profile has no resume URL")
+        void shouldThrowWhenProfileHasNoResumeUrl() {
+            profile.setResumeUrl(null);
+            when(userRepository.findByEmail("user@staffforge.dev")).thenReturn(Optional.of(user));
+            when(employeeProfileRepository.findByUser(user)).thenReturn(Optional.of(profile));
+
+            assertThrows(ResumeNotFoundException.class,
+                    () -> profileService.getResume("user@staffforge.dev"));
+            verify(storageService, never()).getResume(any());
+        }
+
+        @Test
+        @DisplayName("Should throw ResumeNotFoundException when storage returns null stream")
+        void shouldThrowWhenStorageReturnsNull() {
+            profile.setResumeUrl("http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf");
+            when(userRepository.findByEmail("user@staffforge.dev")).thenReturn(Optional.of(user));
+            when(employeeProfileRepository.findByUser(user)).thenReturn(Optional.of(profile));
+            when(storageService.extractObjectKey(profile.getResumeUrl(), 10L)).thenReturn("resumes/10/resume.pdf");
+            when(storageService.getResume("resumes/10/resume.pdf")).thenReturn(null);
+
+            assertThrows(ResumeNotFoundException.class,
+                    () -> profileService.getResume("user@staffforge.dev"));
         }
     }
 }
