@@ -15,6 +15,7 @@ import com.staffforge.skill.SkillRepository;
 import com.staffforge.user.Role;
 import com.staffforge.user.User;
 import com.staffforge.user.UserRepository;
+import com.staffforge.storage.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -25,9 +26,17 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.mock.web.MockMultipartFile;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -55,6 +64,9 @@ class ProfileControllerIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    private StorageService storageService;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
@@ -221,6 +233,127 @@ class ProfileControllerIntegrationTest {
             mockMvc.perform(delete("/api/profiles/me/skills/" + testSkill.getId()))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.status", is(404)));
+        }
+    }
+
+    @Nested
+    @DisplayName("POST /api/profiles/me/resume Tests")
+    class UploadResumeEndpointTests {
+
+        @Test
+        @WithMockUser(username = "profile.test@staffforge.dev", roles = "EMPLOYEE")
+        @DisplayName("Should successfully upload PDF resume and return 200 with resumeUrl")
+        void shouldUploadResumeSuccessfully() throws Exception {
+            byte[] content = "%PDF-1.4 sample".getBytes();
+            org.mockito.Mockito.when(storageService.uploadResume(
+                    org.mockito.ArgumentMatchers.eq(testUser.getId()),
+                    org.mockito.ArgumentMatchers.any(InputStream.class),
+                    org.mockito.ArgumentMatchers.eq((long) content.length),
+                    org.mockito.ArgumentMatchers.eq("application/pdf")
+            )).thenReturn("http://localhost:9000/staffforge-resumes/resumes/" + testUser.getId() + "/resume.pdf");
+
+            MockMultipartFile file = new MockMultipartFile(
+                    "file",
+                    "my_cv.pdf",
+                    "application/pdf",
+                    content
+            );
+
+            mockMvc.perform(multipart("/api/profiles/me/resume").file(file))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.resumeUrl", is("http://localhost:9000/staffforge-resumes/resumes/" + testUser.getId() + "/resume.pdf")));
+        }
+
+        @Test
+        @WithMockUser(username = "profile.test@staffforge.dev", roles = "EMPLOYEE")
+        @DisplayName("Should reject non-PDF file with 400 Bad Request")
+        void shouldRejectNonPdfFile() throws Exception {
+            MockMultipartFile file = new MockMultipartFile(
+                    "file",
+                    "notes.txt",
+                    "text/plain",
+                    "hello world".getBytes()
+            );
+
+            mockMvc.perform(multipart("/api/profiles/me/resume").file(file))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status", is(400)));
+        }
+
+        @Test
+        @WithMockUser(username = "profile.test@staffforge.dev", roles = "EMPLOYEE")
+        @DisplayName("Should reject empty file with 400 Bad Request")
+        void shouldRejectEmptyFile() throws Exception {
+            MockMultipartFile file = new MockMultipartFile(
+                    "file",
+                    "empty.pdf",
+                    "application/pdf",
+                    new byte[0]
+            );
+
+            mockMvc.perform(multipart("/api/profiles/me/resume").file(file))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status", is(400)));
+        }
+
+        @Test
+        @DisplayName("Should return 401 when uploading resume unauthenticated")
+        void shouldRejectUnauthenticatedResumeUpload() throws Exception {
+            MockMultipartFile file = new MockMultipartFile(
+                    "file",
+                    "my_cv.pdf",
+                    "application/pdf",
+                    "%PDF-1.4 sample".getBytes()
+            );
+
+            mockMvc.perform(multipart("/api/profiles/me/resume").file(file))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /api/profiles/me/resume Tests")
+    class GetResumeEndpointTests {
+
+        @Test
+        @WithMockUser(username = "profile.test@staffforge.dev", roles = "EMPLOYEE")
+        @DisplayName("Should stream PDF resume when uploaded")
+        void shouldStreamResumeWhenExists() throws Exception {
+            testProfile.setResumeUrl("http://localhost:9000/staffforge-resumes/resumes/" + testUser.getId() + "/resume.pdf");
+            employeeProfileRepository.save(testProfile);
+
+            String expectedKey = "resumes/" + testUser.getId() + "/resume.pdf";
+            org.mockito.Mockito.when(storageService.extractObjectKey(testProfile.getResumeUrl(), testUser.getId()))
+                    .thenReturn(expectedKey);
+
+            byte[] pdfContent = "%PDF-1.4 binary content".getBytes();
+            ResponseInputStream<GetObjectResponse> s3Stream = new ResponseInputStream<>(
+                    GetObjectResponse.builder().build(),
+                    AbortableInputStream.create(new ByteArrayInputStream(pdfContent))
+            );
+            org.mockito.Mockito.when(storageService.getResume(expectedKey)).thenReturn(s3Stream);
+
+            mockMvc.perform(get("/api/profiles/me/resume"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                    .andExpect(header().string("Content-Disposition", "inline; filename=\"resume.pdf\""))
+                    .andExpect(content().bytes(pdfContent));
+        }
+
+        @Test
+        @WithMockUser(username = "profile.test@staffforge.dev", roles = "EMPLOYEE")
+        @DisplayName("Should return 404 Not Found when no resume exists on profile")
+        void shouldReturn404WhenNoResume() throws Exception {
+            mockMvc.perform(get("/api/profiles/me/resume"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.status", is(404)));
+        }
+
+        @Test
+        @DisplayName("Should return 401 when retrieving resume unauthenticated")
+        void shouldRejectUnauthenticatedResumeGet() throws Exception {
+            mockMvc.perform(get("/api/profiles/me/resume"))
+                    .andExpect(status().isUnauthorized());
         }
     }
 }

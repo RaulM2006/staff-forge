@@ -5,7 +5,11 @@ import com.staffforge.profile.dto.EmployeeSkillResponseDto;
 import com.staffforge.profile.dto.ProfileResponseDto;
 import com.staffforge.profile.dto.ProfileUpdateRequestDto;
 import jakarta.validation.Valid;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -16,7 +20,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 @RestController
 @RequestMapping("/api/profiles")
@@ -75,5 +83,31 @@ public class ProfileController {
             @PathVariable Long skillId) {
         profileService.removeSkillFromMyProfile(userDetails.getUsername(), skillId);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * POST /api/profiles/me/resume
+     * Uploads a PDF resume for the authenticated user and stores its URL.
+     */
+    @PostMapping(value = "/me/resume", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ProfileResponseDto> uploadResume(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestParam("file") MultipartFile file) {
+        ProfileResponseDto updated = profileService.uploadResume(userDetails.getUsername(), file);
+        return ResponseEntity.ok(updated);
+    }
+
+    /**
+     * GET /api/profiles/me/resume
+     * Securely streams the authenticated user's uploaded PDF resume.
+     */
+    @GetMapping(value = "/me/resume", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<Resource> getMyResume(
+            @AuthenticationPrincipal UserDetails userDetails) {
+        ResponseInputStream<GetObjectResponse> stream = profileService.getResume(userDetails.getUsername());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"resume.pdf\"")
+                .body(new InputStreamResource(stream));
     }
 }

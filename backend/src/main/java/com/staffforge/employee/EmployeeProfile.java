@@ -37,6 +37,9 @@ public class EmployeeProfile {
     @Column(columnDefinition = "TEXT")
     private String bio;
 
+    @Column(name = "resume_url", length = 500)
+    private String resumeUrl;
+
     @OneToMany(mappedBy = "employeeProfile", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<EmployeeSkill> employeeSkills = new ArrayList<>();
 
@@ -99,6 +102,8 @@ public class EmployeeProfile {
     public void setCapacityPercentage(Integer capacityPercentage) { this.capacityPercentage = capacityPercentage; }
     public String getBio() { return bio; }
     public void setBio(String bio) { this.bio = bio; }
+    public String getResumeUrl() { return resumeUrl; }
+    public void setResumeUrl(String resumeUrl) { this.resumeUrl = resumeUrl; }
     public List<EmployeeSkill> getEmployeeSkills() { return employeeSkills; }
     public void setEmployeeSkills(List<EmployeeSkill> employeeSkills) { this.employeeSkills = employeeSkills; }
     public LocalDateTime getCreatedAt() { return createdAt; }

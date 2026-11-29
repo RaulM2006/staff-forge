@@ -9,16 +9,24 @@ import com.staffforge.profile.dto.AddSkillRequestDto;
 import com.staffforge.profile.dto.EmployeeSkillResponseDto;
 import com.staffforge.profile.dto.ProfileResponseDto;
 import com.staffforge.profile.dto.ProfileUpdateRequestDto;
+import com.staffforge.profile.exception.InvalidFileException;
 import com.staffforge.profile.exception.ProfileNotFoundException;
+import com.staffforge.profile.exception.ResumeNotFoundException;
 import com.staffforge.profile.exception.SkillAlreadyAssociatedException;
 import com.staffforge.profile.exception.SkillNotAssociatedException;
 import com.staffforge.skill.Skill;
 import com.staffforge.skill.SkillRepository;
 import com.staffforge.skill.exception.SkillNotFoundException;
+import com.staffforge.storage.StorageService;
 import com.staffforge.user.User;
 import com.staffforge.user.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+
+import java.io.IOException;
 
 @Service
 @Transactional(readOnly = true)
@@ -28,15 +36,18 @@ public class ProfileService {
     private final EmployeeProfileRepository employeeProfileRepository;
     private final EmployeeSkillRepository employeeSkillRepository;
     private final SkillRepository skillRepository;
+    private final StorageService storageService;
 
     public ProfileService(UserRepository userRepository,
                           EmployeeProfileRepository employeeProfileRepository,
                           EmployeeSkillRepository employeeSkillRepository,
-                          SkillRepository skillRepository) {
+                          SkillRepository skillRepository,
+                          StorageService storageService) {
         this.userRepository = userRepository;
         this.employeeProfileRepository = employeeProfileRepository;
         this.employeeSkillRepository = employeeSkillRepository;
         this.skillRepository = skillRepository;
+        this.storageService = storageService;
     }
 
     /**
@@ -117,6 +128,64 @@ public class ProfileService {
 
         profile.getEmployeeSkills().remove(employeeSkill);
         employeeSkillRepository.delete(employeeSkill);
+    }
+
+    /**
+     * Uploads and streams a PDF resume to object storage and saves the object URL in the profile.
+     *
+     * @param email the email extracted from the JWT
+     * @param file  the uploaded multipart PDF file
+     */
+    @Transactional
+    public ProfileResponseDto uploadResume(String email, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new InvalidFileException("Uploaded file cannot be empty.");
+        }
+
+        String contentType = file.getContentType();
+        String originalFilename = file.getOriginalFilename();
+        if ((contentType == null || !contentType.equalsIgnoreCase("application/pdf"))
+                && (originalFilename == null || !originalFilename.toLowerCase().endsWith(".pdf"))) {
+            throw new InvalidFileException("Only PDF files are supported for resumes.");
+        }
+
+        EmployeeProfile profile = findProfileByEmail(email);
+
+        try {
+            String objectUrl = storageService.uploadResume(
+                    profile.getUser().getId(),
+                    file.getInputStream(),
+                    file.getSize(),
+                    "application/pdf"
+            );
+            profile.setResumeUrl(objectUrl);
+            EmployeeProfile saved = employeeProfileRepository.save(profile);
+            return ProfileResponseDto.fromEntity(saved);
+        } catch (IOException e) {
+            throw new InvalidFileException("Could not read uploaded resume stream: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Retrieves the resume input stream for the given employee.
+     *
+     * @param email the email extracted from the JWT
+     */
+    public ResponseInputStream<GetObjectResponse> getResume(String email) {
+        EmployeeProfile profile = findProfileByEmail(email);
+
+        if (profile.getResumeUrl() == null || profile.getResumeUrl().isBlank()) {
+            throw new ResumeNotFoundException("No resume has been uploaded for this profile.");
+        }
+
+        String objectKey = storageService.extractObjectKey(profile.getResumeUrl(), profile.getUser().getId());
+        ResponseInputStream<GetObjectResponse> stream = storageService.getResume(objectKey);
+
+        if (stream == null) {
+            throw new ResumeNotFoundException("Resume file not found in storage.");
+        }
+
+        return stream;
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
