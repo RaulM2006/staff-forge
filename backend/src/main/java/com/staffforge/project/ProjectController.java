@@ -1,0 +1,46 @@
+package com.staffforge.project;
+
+import com.staffforge.project.dto.ProjectPositionRequestDto;
+import com.staffforge.project.dto.ProjectPositionResponseDto;
+import com.staffforge.project.dto.ProjectRequestDto;
+import com.staffforge.project.dto.ProjectResponseDto;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/projects")
+public class ProjectController {
+
+    private final ProjectService projectService;
+
+    public ProjectController(ProjectService projectService) {
+        this.projectService = projectService;
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN','PROJECT_MANAGER')")
+    public ResponseEntity<ProjectResponseDto> createProject(@Valid @RequestBody ProjectRequestDto request) {
+        ProjectResponseDto created = projectService.createProject(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN','PROJECT_MANAGER')")
+    public ResponseEntity<List<ProjectResponseDto>> getAllProjects() {
+        return ResponseEntity.ok(projectService.getAllProjects());
+    }
+
+    @PostMapping("/{id}/positions")
+    @PreAuthorize("hasAnyRole('ADMIN','PROJECT_MANAGER')")
+    public ResponseEntity<ProjectPositionResponseDto> addPosition(
+            @PathVariable Long id,
+            @Valid @RequestBody ProjectPositionRequestDto request) {
+        ProjectPositionResponseDto created = projectService.addPosition(id, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+}
