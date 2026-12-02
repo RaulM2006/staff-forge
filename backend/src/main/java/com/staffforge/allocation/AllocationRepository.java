@@ -16,4 +16,7 @@ public interface AllocationRepository extends JpaRepository<Allocation, Long> {
     List<Allocation> findByUser(User user);
 
     List<Allocation> findByPositionProjectId(Long projectId);
+
+    @Query("SELECT COUNT(a) > 0 FROM Allocation a WHERE a.position.id = :positionId AND a.user.id = :userId")
+    boolean existsByPositionIdAndUserId(@Param("positionId") Long positionId, @Param("userId") Long userId);
 }
