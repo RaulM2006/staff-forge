@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { extractErrorMessage, isGloballyHandledError } from '../../core/http/http-error.util';
+import { NotificationService } from '../../core/services/notification.service';
 import { ProfileService } from '../../core/services/profile.service';
 import { SkillService } from '../../core/services/skill.service';
 import { EmployeeSkill, ProficiencyLevel, Profile } from '../../core/models/profile.model';
@@ -18,6 +20,7 @@ export class ProfileComponent implements OnInit {
   private readonly profileService = inject(ProfileService);
   private readonly skillService = inject(SkillService);
   private readonly fb = inject(FormBuilder);
+  private readonly notify = inject(NotificationService);
 
   readonly profile = signal<Profile | null>(null);
   readonly globalSkills = signal<Skill[]>([]);
@@ -27,7 +30,6 @@ export class ProfileComponent implements OnInit {
   readonly isAddingSkill = signal(false);
   readonly addSkillError = signal<string | null>(null);
   readonly removingSkillId = signal<number | null>(null);
-  readonly notification = signal<{ type: 'success' | 'error'; message: string } | null>(null);
 
   readonly proficiencyLevels: { value: ProficiencyLevel; label: string; description: string }[] = [
     { value: 'BEGINNER', label: 'Beginner', description: 'Basic understanding and limited practical experience' },
@@ -99,7 +101,7 @@ export class ProfileComponent implements OnInit {
         profileLoaded = true;
         checkDone();
       },
-      error: (error: unknown) => {
+      error: () => {
         profileLoaded = true;
         this.errorMessage.set('Failed to load profile details. Please try again.');
         this.isLoading.set(false);
@@ -112,9 +114,13 @@ export class ProfileComponent implements OnInit {
         catalogLoaded = true;
         checkDone();
       },
-      error: () => {
+      error: (error: unknown) => {
         catalogLoaded = true;
         checkDone();
+        // The profile itself is still usable; just warn that the catalog dropdown is empty.
+        if (!isGloballyHandledError(error)) {
+          this.notify.warning('Could not load the skill catalog. Adding new skills is temporarily unavailable.');
+        }
       }
     });
   }
@@ -154,24 +160,17 @@ export class ProfileComponent implements OnInit {
           proficiencyLevel: 'INTERMEDIATE',
           yearsOfExperience: 1
         });
-        this.showNotification('success', `Added "${newSkill.skillName}" to your profile.`);
+        this.notify.success(`Added "${newSkill.skillName}" to your profile.`);
       },
       error: (error: unknown) => {
         this.isAddingSkill.set(false);
 
-        if (error instanceof HttpErrorResponse) {
-          if (error.status === 409) {
-            this.addSkillError.set(
-              error.error?.message || 'This skill is already associated with your profile.'
-            );
-          } else if (error.error?.message && typeof error.error.message === 'string') {
-            this.addSkillError.set(error.error.message);
-          } else {
-            this.addSkillError.set('Failed to add skill. Please try again.');
-          }
-        } else {
-          this.addSkillError.set('An unexpected error occurred. Please try again.');
-        }
+        const fallback = error instanceof HttpErrorResponse && error.status === 409
+          ? 'This skill is already associated with your profile.'
+          : 'Failed to add skill. Please try again.';
+
+        // Inline message keeps the context next to the form for every error type.
+        this.addSkillError.set(extractErrorMessage(error, fallback));
       }
     });
   }
@@ -192,25 +191,16 @@ export class ProfileComponent implements OnInit {
         });
 
         this.removingSkillId.set(null);
-        this.showNotification('success', `Removed "${skill.skillName}" from your profile.`);
+        this.notify.success(`Removed "${skill.skillName}" from your profile.`);
       },
       error: (error: unknown) => {
         this.removingSkillId.set(null);
-        this.showNotification('error', `Failed to remove "${skill.skillName}". Please try again.`);
+        if (!isGloballyHandledError(error)) {
+          this.notify.error(
+            extractErrorMessage(error, `Failed to remove "${skill.skillName}". Please try again.`)
+          );
+        }
       }
     });
-  }
-
-  dismissNotification(): void {
-    this.notification.set(null);
-  }
-
-  private showNotification(type: 'success' | 'error', message: string): void {
-    this.notification.set({ type, message });
-    setTimeout(() => {
-      if (this.notification()?.message === message) {
-        this.notification.set(null);
-      }
-    }, 4500);
   }
 }
