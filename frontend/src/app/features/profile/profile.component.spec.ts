@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ProfileComponent } from './profile.component';
 import { ProfileService } from '../../core/services/profile.service';
 import { SkillService } from '../../core/services/skill.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { EmployeeSkill, Profile } from '../../core/models/profile.model';
 import { Skill } from '../../core/models/skill.model';
 import { of, throwError } from 'rxjs';
@@ -13,6 +14,7 @@ describe('ProfileComponent', () => {
   let fixture: ComponentFixture<ProfileComponent>;
   let profileServiceSpy: jasmine.SpyObj<ProfileService>;
   let skillServiceSpy: jasmine.SpyObj<SkillService>;
+  let notifySpy: jasmine.SpyObj<NotificationService>;
 
   const mockProfile: Profile = {
     id: 1,
@@ -49,6 +51,7 @@ describe('ProfileComponent', () => {
   beforeEach(async () => {
     profileServiceSpy = jasmine.createSpyObj('ProfileService', ['getMyProfile', 'addSkill', 'removeSkill']);
     skillServiceSpy = jasmine.createSpyObj('SkillService', ['getSkills']);
+    notifySpy = jasmine.createSpyObj('NotificationService', ['success', 'error', 'warning', 'info', 'dismiss']);
 
     profileServiceSpy.getMyProfile.and.returnValue(of(mockProfile));
     skillServiceSpy.getSkills.and.returnValue(of(mockGlobalSkills));
@@ -57,7 +60,8 @@ describe('ProfileComponent', () => {
       imports: [ProfileComponent],
       providers: [
         { provide: ProfileService, useValue: profileServiceSpy },
-        { provide: SkillService, useValue: skillServiceSpy }
+        { provide: SkillService, useValue: skillServiceSpy },
+        { provide: NotificationService, useValue: notifySpy }
       ]
     }).compileComponents();
 
@@ -172,8 +176,7 @@ describe('ProfileComponent', () => {
 
       // Verify form reset
       expect(component.skillIdControl?.value).toBe('');
-      expect(component.notification()?.type).toBe('success');
-      expect(component.notification()?.message).toContain('Angular');
+      expect(notifySpy.success).toHaveBeenCalledWith(jasmine.stringContaining('Angular'));
     });
 
     it('should display error message on 409 conflict when skill already associated', () => {
@@ -217,8 +220,7 @@ describe('ProfileComponent', () => {
       // Check empty state message appears dynamically
       const emptyState = fixture.debugElement.query(By.css('#no-skills-message'));
       expect(emptyState).toBeTruthy();
-      expect(component.notification()?.type).toBe('success');
-      expect(component.notification()?.message).toContain('TypeScript');
+      expect(notifySpy.success).toHaveBeenCalledWith(jasmine.stringContaining('TypeScript'));
     });
 
     it('should show error notification when skill removal fails', () => {
@@ -229,8 +231,7 @@ describe('ProfileComponent', () => {
       fixture.detectChanges();
 
       expect(component.profile()?.skills.length).toBe(1);
-      expect(component.notification()?.type).toBe('error');
-      expect(component.notification()?.message).toContain('Failed to remove');
+      expect(notifySpy.error).toHaveBeenCalledWith(jasmine.stringContaining('Failed to remove'));
     });
   });
 
