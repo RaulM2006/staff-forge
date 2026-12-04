@@ -3,8 +3,11 @@ package com.staffforge.auth;
 import com.staffforge.auth.dto.AuthResponseDto;
 import com.staffforge.auth.dto.LoginRequestDto;
 import com.staffforge.auth.dto.RegisterRequestDto;
+import com.staffforge.auth.dto.TotpSetupResponseDto;
 import com.staffforge.auth.dto.UserResponseDto;
 import com.staffforge.auth.exception.EmailAlreadyExistsException;
+import com.staffforge.auth.exception.InvalidTotpCodeException;
+import com.staffforge.auth.exception.TotpRequiredException;
 import com.staffforge.auth.exception.UserNotFoundException;
 import com.staffforge.backend.security.jwt.JwtUtils;
 import com.staffforge.user.Role;
@@ -19,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -44,6 +48,9 @@ class AuthServiceTest {
 
     @Mock
     private JwtUtils jwtUtils;
+
+    @Mock
+    private TotpService totpService;
 
     @InjectMocks
     private AuthService authService;
@@ -187,6 +194,133 @@ class AuthServiceTest {
             when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
 
             assertThrows(UserNotFoundException.class, () -> authService.login(request));
+        }
+
+        @Test
+        @DisplayName("Should throw TotpRequiredException when ADMIN with TOTP enabled logs in without code")
+        void shouldRequireTotpForAdminWithTotpEnabled() {
+            User admin = new User("admin@example.com", "encoded-pwd", "Alex", "Admin", Role.ADMIN);
+            admin.setId(1L);
+            admin.setTotpSecret("SECRET123");
+            admin.setTotpEnabled(true);
+
+            when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+            when(totpService.isTotpRequiredForRole(Role.ADMIN)).thenReturn(true);
+
+            LoginRequestDto request = new LoginRequestDto("admin@example.com", "plain-password");
+
+            assertThrows(TotpRequiredException.class, () -> authService.login(request));
+            verify(jwtUtils, never()).generateToken(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("Should throw InvalidTotpCodeException when PM with TOTP enabled provides wrong code")
+        void shouldRejectInvalidTotpForPm() {
+            User pm = new User("pm@example.com", "encoded-pwd", "Maria", "PM", Role.PROJECT_MANAGER);
+            pm.setId(2L);
+            pm.setTotpSecret("SECRET123");
+            pm.setTotpEnabled(true);
+
+            when(userRepository.findByEmail("pm@example.com")).thenReturn(Optional.of(pm));
+            when(totpService.isTotpRequiredForRole(Role.PROJECT_MANAGER)).thenReturn(true);
+            when(totpService.verifyCode("SECRET123", "999999")).thenReturn(false);
+
+            LoginRequestDto request = new LoginRequestDto("pm@example.com", "plain-password", "999999");
+
+            assertThrows(InvalidTotpCodeException.class, () -> authService.login(request));
+            verify(jwtUtils, never()).generateToken(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("Should allow ADMIN with TOTP enabled to log in when valid 6-digit code is provided")
+        void shouldLoginAdminWithValidTotp() {
+            User admin = new User("admin@example.com", "encoded-pwd", "Alex", "Admin", Role.ADMIN);
+            admin.setId(1L);
+            admin.setTotpSecret("SECRET123");
+            admin.setTotpEnabled(true);
+
+            when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+            when(totpService.isTotpRequiredForRole(Role.ADMIN)).thenReturn(true);
+            when(totpService.verifyCode("SECRET123", "123456")).thenReturn(true);
+            when(jwtUtils.generateToken("admin@example.com", "ADMIN")).thenReturn("admin-jwt");
+
+            LoginRequestDto request = new LoginRequestDto("admin@example.com", "plain-password", "123456");
+            AuthResponseDto response = authService.login(request);
+
+            assertEquals("admin-jwt", response.getToken());
+            assertTrue(response.getUser().isTotpEnabled());
+        }
+    }
+
+    @Nested
+    @DisplayName("TOTP Setup & Confirm Tests")
+    class TotpTests {
+
+        @Test
+        @DisplayName("Should generate secret and QR URI for ADMIN user")
+        void shouldSetupTotpForAdmin() {
+            User admin = new User("admin@example.com", "encoded-pwd", "Alex", "Admin", Role.ADMIN);
+            admin.setId(1L);
+
+            when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+            when(totpService.isTotpRequiredForRole(Role.ADMIN)).thenReturn(true);
+            when(totpService.generateSecret()).thenReturn("JBSWY3DPEHPK3PXP");
+            when(totpService.buildQrCodeUri("admin@example.com", "JBSWY3DPEHPK3PXP"))
+                    .thenReturn("otpauth://totp/StaffForge:admin%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=StaffForge");
+
+            TotpSetupResponseDto response = authService.setupTotp("admin@example.com");
+
+            assertEquals("JBSWY3DPEHPK3PXP", response.secret());
+            assertTrue(response.qrCodeUri().startsWith("otpauth://totp/"));
+            assertEquals("JBSWY3DPEHPK3PXP", admin.getTotpSecret());
+            assertFalse(admin.isTotpEnabled());
+            verify(userRepository).save(admin);
+        }
+
+        @Test
+        @DisplayName("Should deny TOTP setup for EMPLOYEE user")
+        void shouldDenyTotpSetupForEmployee() {
+            when(userRepository.findByEmail("john.doe@example.com")).thenReturn(Optional.of(sampleUser));
+            when(totpService.isTotpRequiredForRole(Role.EMPLOYEE)).thenReturn(false);
+
+            assertThrows(AccessDeniedException.class, () -> authService.setupTotp("john.doe@example.com"));
+            verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Should enable TOTP when confirmTotp receives valid code")
+        void shouldConfirmTotpWithValidCode() {
+            User admin = new User("admin@example.com", "encoded-pwd", "Alex", "Admin", Role.ADMIN);
+            admin.setId(1L);
+            admin.setTotpSecret("JBSWY3DPEHPK3PXP");
+            admin.setTotpEnabled(false);
+
+            when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+            when(totpService.isTotpRequiredForRole(Role.ADMIN)).thenReturn(true);
+            when(totpService.verifyCode("JBSWY3DPEHPK3PXP", "123456")).thenReturn(true);
+            when(userRepository.save(admin)).thenReturn(admin);
+
+            UserResponseDto dto = authService.confirmTotp("admin@example.com", "123456");
+
+            assertTrue(admin.isTotpEnabled());
+            assertTrue(dto.isTotpEnabled());
+        }
+
+        @Test
+        @DisplayName("Should reject confirmTotp when code is invalid")
+        void shouldRejectConfirmTotpWithInvalidCode() {
+            User admin = new User("admin@example.com", "encoded-pwd", "Alex", "Admin", Role.ADMIN);
+            admin.setId(1L);
+            admin.setTotpSecret("JBSWY3DPEHPK3PXP");
+            admin.setTotpEnabled(false);
+
+            when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+            when(totpService.isTotpRequiredForRole(Role.ADMIN)).thenReturn(true);
+            when(totpService.verifyCode("JBSWY3DPEHPK3PXP", "000000")).thenReturn(false);
+
+            assertThrows(InvalidTotpCodeException.class, () -> authService.confirmTotp("admin@example.com", "000000"));
+            assertFalse(admin.isTotpEnabled());
+            verify(userRepository, never()).save(any());
         }
     }
 
