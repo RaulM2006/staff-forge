@@ -38,7 +38,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     label: 'Projects',
     icon: 'folder_open',
     route: '/projects',
-    roles: [Role.ADMIN, Role.PROJECT_MANAGER, Role.RESOURCE_MANAGER],
+    roles: [Role.ADMIN, Role.PROJECT_MANAGER],
     group: 'primary'
   },
   {
