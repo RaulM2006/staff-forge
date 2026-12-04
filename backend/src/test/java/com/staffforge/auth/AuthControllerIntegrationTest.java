@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.staffforge.BackendApplication;
 import com.staffforge.auth.dto.LoginRequestDto;
 import com.staffforge.auth.dto.RegisterRequestDto;
+import com.staffforge.auth.dto.TotpConfirmRequestDto;
 import com.staffforge.backend.security.jwt.JwtAuthenticationFilter;
 import com.staffforge.backend.security.jwt.JwtUtils;
 import com.staffforge.user.Role;
 import com.staffforge.user.User;
 import com.staffforge.user.UserRepository;
+import org.jboss.aerogear.security.otp.Totp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -256,6 +258,80 @@ class AuthControllerIntegrationTest {
             mockMvc.perform(get("/api/auth/me")
                             .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + tamperedToken))
                     .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Nested
+    @DisplayName("TOTP Setup, Confirm & Login Enforcement Tests")
+    class TotpEndpointTests {
+
+        @Test
+        @DisplayName("Should allow PM to setup TOTP, confirm it, and then require valid 6-digit TOTP on login")
+        void shouldEnforceTotpAfterSetupAndConfirmForPm() throws Exception {
+            String token = jwtUtils.generateToken(existingUser.getEmail(), existingUser.getRole().name());
+
+            // 1. Setup TOTP
+            String setupBody = mockMvc.perform(post("/api/auth/totp/setup")
+                            .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.secret", notNullValue()))
+                    .andExpect(jsonPath("$.qrCodeUri", startsWith("otpauth://totp/")))
+                    .andExpect(jsonPath("$.qrCodeUri", containsString("issuer=StaffForge")))
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+
+            String secret = objectMapper.readTree(setupBody).get("secret").asText();
+            String validCode = new Totp(secret).now();
+
+            // 2. Confirm TOTP with valid code
+            mockMvc.perform(post("/api/auth/totp/confirm")
+                            .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new TotpConfirmRequestDto(validCode))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totpEnabled", is(true)));
+
+            // 3. Login without TOTP code -> 401 TOTP_REQUIRED
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new LoginRequestDto("existing@staffforge.dev", "Secret123!"))))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code", is("TOTP_REQUIRED")));
+
+            // 4. Login with wrong TOTP code -> 401 INVALID_TOTP_CODE
+            String wrongCode = validCode.equals("000000") ? "111111" : "000000";
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new LoginRequestDto("existing@staffforge.dev", "Secret123!", wrongCode))))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code", is("INVALID_TOTP_CODE")));
+
+            // 5. Login with valid 6-digit TOTP code -> 200 OK + JWT
+            String freshCode = new Totp(secret).now();
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new LoginRequestDto("existing@staffforge.dev", "Secret123!", freshCode))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.token", notNullValue()))
+                    .andExpect(jsonPath("$.user.totpEnabled", is(true)));
+        }
+
+        @Test
+        @DisplayName("Should return 403 Forbidden when EMPLOYEE attempts to call /api/auth/totp/setup")
+        void shouldForbidEmployeeFromTotpSetup() throws Exception {
+            User employee = userRepository.save(new User(
+                    "employee@staffforge.dev",
+                    passwordEncoder.encode("Secret123!"),
+                    "Emp",
+                    "User",
+                    Role.EMPLOYEE
+            ));
+            String empToken = jwtUtils.generateToken(employee.getEmail(), employee.getRole().name());
+
+            mockMvc.perform(post("/api/auth/totp/setup")
+                            .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + empToken))
+                    .andExpect(status().isForbidden());
         }
     }
 }
