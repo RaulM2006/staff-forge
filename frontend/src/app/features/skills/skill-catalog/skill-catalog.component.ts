@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { extractErrorMessage, isGloballyHandledError } from '../../../core/http/http-error.util';
+import { NotificationService } from '../../../core/services/notification.service';
 import { SkillService } from '../../../core/services/skill.service';
 import { CreateSkillRequest, Skill } from '../../../core/models/skill.model';
 
@@ -15,11 +17,11 @@ import { CreateSkillRequest, Skill } from '../../../core/models/skill.model';
 export class SkillCatalogComponent implements OnInit {
   private readonly skillService = inject(SkillService);
   private readonly fb = inject(FormBuilder);
+  private readonly notify = inject(NotificationService);
 
   readonly skills = signal<Skill[]>([]);
   readonly isLoading = signal(true);
   readonly errorMessage = signal<string | null>(null);
-  readonly notification = signal<{ type: 'success' | 'error'; message: string } | null>(null);
   readonly searchQuery = signal('');
 
   // Add Skill Modal State
@@ -73,7 +75,7 @@ export class SkillCatalogComponent implements OnInit {
         this.skills.set(data);
         this.isLoading.set(false);
       },
-      error: (error: unknown) => {
+      error: () => {
         this.isLoading.set(false);
         this.errorMessage.set('Failed to load skills from server. Please try again.');
       }
@@ -114,24 +116,17 @@ export class SkillCatalogComponent implements OnInit {
         this.skills.update((current) => [...current, created]);
         this.isSubmitting.set(false);
         this.isAddModalOpen.set(false);
-        this.showNotification('success', `Skill "${created.name}" created successfully.`);
+        this.notify.success(`Skill "${created.name}" created successfully.`);
       },
       error: (error: unknown) => {
         this.isSubmitting.set(false);
 
-        if (error instanceof HttpErrorResponse) {
-          if (error.status === 409) {
-            this.modalErrorMessage.set(
-              error.error?.message || `A skill named "${payload.name}" already exists.`
-            );
-          } else if (error.error?.message && typeof error.error.message === 'string') {
-            this.modalErrorMessage.set(error.error.message);
-          } else {
-            this.modalErrorMessage.set('Failed to create skill. Please try again.');
-          }
-        } else {
-          this.modalErrorMessage.set('An unexpected error occurred. Please try again.');
-        }
+        const fallback = error instanceof HttpErrorResponse && error.status === 409
+          ? `A skill named "${payload.name}" already exists.`
+          : 'Failed to create skill. Please try again.';
+
+        // Inline error inside the modal for every error type (the modal stays open).
+        this.modalErrorMessage.set(extractErrorMessage(error, fallback));
       }
     });
   }
@@ -156,26 +151,15 @@ export class SkillCatalogComponent implements OnInit {
         this.skills.update((current) => current.filter((s) => s.id !== target.id));
         this.isDeleting.set(false);
         this.skillToDelete.set(null);
-        this.showNotification('success', `Skill "${target.name}" was deleted successfully.`);
+        this.notify.success(`Skill "${target.name}" was deleted successfully.`);
       },
       error: (error: unknown) => {
         this.isDeleting.set(false);
         this.skillToDelete.set(null);
-        this.showNotification('error', `Failed to delete skill "${target.name}".`);
+        if (!isGloballyHandledError(error)) {
+          this.notify.error(extractErrorMessage(error, `Failed to delete skill "${target.name}".`));
+        }
       }
     });
-  }
-
-  dismissNotification(): void {
-    this.notification.set(null);
-  }
-
-  private showNotification(type: 'success' | 'error', message: string): void {
-    this.notification.set({ type, message });
-    setTimeout(() => {
-      if (this.notification()?.message === message) {
-        this.notification.set(null);
-      }
-    }, 5000);
   }
 }

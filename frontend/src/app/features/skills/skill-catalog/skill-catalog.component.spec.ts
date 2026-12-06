@@ -1,6 +1,7 @@
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SkillCatalogComponent } from './skill-catalog.component';
 import { SkillService } from '../../../core/services/skill.service';
+import { NotificationService } from '../../../core/services/notification.service';
 import { Skill } from '../../../core/models/skill.model';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -10,6 +11,7 @@ describe('SkillCatalogComponent', () => {
   let component: SkillCatalogComponent;
   let fixture: ComponentFixture<SkillCatalogComponent>;
   let skillServiceSpy: jasmine.SpyObj<SkillService>;
+  let notifySpy: jasmine.SpyObj<NotificationService>;
 
   const initialSkills: Skill[] = [
     { id: 1, name: 'Java', category: 'Backend', description: 'Core Java programming', createdAt: '2026-01-01T10:00:00Z' },
@@ -19,12 +21,14 @@ describe('SkillCatalogComponent', () => {
 
   beforeEach(async () => {
     skillServiceSpy = jasmine.createSpyObj('SkillService', ['getSkills', 'createSkill', 'deleteSkill']);
+    notifySpy = jasmine.createSpyObj('NotificationService', ['success', 'error', 'warning', 'info', 'dismiss']);
     skillServiceSpy.getSkills.and.returnValue(of(initialSkills));
 
     await TestBed.configureTestingModule({
       imports: [SkillCatalogComponent],
       providers: [
-        { provide: SkillService, useValue: skillServiceSpy }
+        { provide: SkillService, useValue: skillServiceSpy },
+        { provide: NotificationService, useValue: notifySpy }
       ]
     }).compileComponents();
 
@@ -189,8 +193,7 @@ describe('SkillCatalogComponent', () => {
       });
       expect(component.skills().length).toBe(4);
       expect(component.isAddModalOpen()).toBeFalse();
-      expect(component.notification()?.type).toBe('success');
-      expect(component.notification()?.message).toContain('Kubernetes');
+      expect(notifySpy.success).toHaveBeenCalledWith(jasmine.stringContaining('Kubernetes'));
     });
 
     it('should handle 409 conflict when skill name already exists', () => {
@@ -239,7 +242,7 @@ describe('SkillCatalogComponent', () => {
       expect(component.skills().length).toBe(2);
       expect(component.skills().find((s) => s.id === 1)).toBeUndefined();
       expect(component.skillToDelete()).toBeNull();
-      expect(component.notification()?.type).toBe('success');
+      expect(notifySpy.success).toHaveBeenCalledWith(jasmine.stringContaining('Java'));
     });
 
     it('should handle error when delete fails', () => {
@@ -250,8 +253,7 @@ describe('SkillCatalogComponent', () => {
 
       expect(component.skills().length).toBe(3);
       expect(component.skillToDelete()).toBeNull();
-      expect(component.notification()?.type).toBe('error');
-      expect(component.notification()?.message).toContain('Failed to delete');
+      expect(notifySpy.error).toHaveBeenCalledWith(jasmine.stringContaining('Failed to delete'));
     });
   });
 });

@@ -2,6 +2,7 @@ package com.staffforge.allocation;
 
 import com.staffforge.allocation.dto.AllocationResponseDto;
 import com.staffforge.allocation.dto.CreateAllocationRequestDto;
+import com.staffforge.allocation.dto.MyAllocationResponseDto;
 import com.staffforge.allocation.exception.DuplicateAllocationException;
 import com.staffforge.allocation.exception.InsufficientCapacityException;
 import com.staffforge.allocation.exception.InvalidAllocationDateException;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Service
 public class AllocationService {
@@ -85,5 +87,16 @@ public class AllocationService {
 
         Allocation saved = allocationRepository.save(allocation);
         return AllocationResponseDto.fromEntity(saved, updatedCapacity);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MyAllocationResponseDto> getMyAllocations(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new UserNotFoundException("User not found with email: " + email));
+
+        return allocationRepository.findByUserIdWithProjectAndManager(user.getId())
+                .stream()
+                .map(MyAllocationResponseDto::fromEntity)
+                .toList();
     }
 }

@@ -29,6 +29,7 @@ import java.time.LocalDate;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -88,6 +89,7 @@ class AllocationControllerIntegrationTest {
         Project project = new Project();
         project.setName("StaffForge Platform");
         project.setStartDate(LocalDate.now());
+        project.setProjectManager(pmUser);
         project = projectRepository.save(project);
 
         savedPosition = projectPositionRepository.save(
@@ -196,5 +198,48 @@ class AllocationControllerIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status", is(400)))
                 .andExpect(jsonPath("$.fieldErrors.allocationPercentage", notNullValue()));
+    }
+
+    @Test
+    @DisplayName("GET /api/allocations/me should return authenticated employee's allocations with PM name and percentage")
+    void shouldReturnMyAllocationsForAuthenticatedEmployee() throws Exception {
+        User otherEmployee = userRepository.save(new User(
+                "other@staffforge.com", "$2a$10$abcdefghijklmnopqrstuvwxyz123456", "Elena", "Dumitrescu", Role.EMPLOYEE
+        ));
+
+        allocationRepository.save(new Allocation(savedPosition, employeeUser, 60, LocalDate.of(2026, 1, 10), null));
+        allocationRepository.save(new Allocation(savedPosition, otherEmployee, 40, LocalDate.of(2026, 1, 15), null));
+
+        String empToken = jwtUtils.generateToken(employeeUser.getEmail(), employeeUser.getRole().name());
+
+        mockMvc.perform(get("/api/allocations/me")
+                        .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + empToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].projectName", is("StaffForge Platform")))
+                .andExpect(jsonPath("$[0].projectManagerName", is("Maria Popescu")))
+                .andExpect(jsonPath("$[0].projectManagerEmail", is("pm@staffforge.com")))
+                .andExpect(jsonPath("$[0].positionTitle", is("Backend Developer")))
+                .andExpect(jsonPath("$[0].seniorityLevel", is("MID")))
+                .andExpect(jsonPath("$[0].allocationPercentage", is(60)))
+                .andExpect(jsonPath("$[0].startDate", is("2026-01-10")));
+    }
+
+    @Test
+    @DisplayName("GET /api/allocations/me should return empty list when employee has no allocations")
+    void shouldReturnEmptyListWhenEmployeeHasNoAllocations() throws Exception {
+        String empToken = jwtUtils.generateToken(employeeUser.getEmail(), employeeUser.getRole().name());
+
+        mockMvc.perform(get("/api/allocations/me")
+                        .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + empToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("GET /api/allocations/me should return 401 Unauthorized when unauthenticated")
+    void shouldRejectUnauthenticatedGetMyAllocations() throws Exception {
+        mockMvc.perform(get("/api/allocations/me"))
+                .andExpect(status().isUnauthorized());
     }
 }

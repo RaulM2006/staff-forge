@@ -1,0 +1,48 @@
+/* ==========================================================================
+   Global toast (MatSnackBar) styling — used by NotificationService.
+   Panel classes: .sf-toast + .sf-toast-{success|error|warning|info}
+   ========================================================================== */
+
+.mat-mdc-snack-bar-container.sf-toast {
+  --mdc-snackbar-container-shape: var(--sf-radius-md, 0.5rem);
+  --mdc-snackbar-supporting-text-size: 0.875rem;
+  --mdc-snackbar-supporting-text-weight: 500;
+  margin-top: calc(var(--sf-header-height, 64px) + 0.5rem) !important;
+
+  .mdc-snackbar__surface {
+    border-left: 4px solid transparent;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+  }
+}
+
+.mat-mdc-snack-bar-container.sf-toast-success {
+  --mdc-snackbar-container-color: #f0fdf4;
+  --mdc-snackbar-supporting-text-color: #166534;
+  --mat-snack-bar-button-color: #15803d;
+
+  .mdc-snackbar__surface { border-left-color: #16a34a; }
+}
+
+.mat-mdc-snack-bar-container.sf-toast-error {
+  --mdc-snackbar-container-color: #fef2f2;
+  --mdc-snackbar-supporting-text-color: #991b1b;
+  --mat-snack-bar-button-color: #b91c1c;
+
+  .mdc-snackbar__surface { border-left-color: #dc2626; }
+}
+
+.mat-mdc-snack-bar-container.sf-toast-warning {
+  --mdc-snackbar-container-color: #fffbeb;
+  --mdc-snackbar-supporting-text-color: #92400e;
+  --mat-snack-bar-button-color: #b45309;
+
+  .mdc-snackbar__surface { border-left-color: #f59e0b; }
+}
+
+.mat-mdc-snack-bar-container.sf-toast-info {
+  --mdc-snackbar-container-color: #eff6ff;
+  --mdc-snackbar-supporting-text-color: #1e3a8a;
+  --mat-snack-bar-button-color: #1d4ed8;
+
+  .mdc-snackbar__surface { border-left-color: #2563eb; }
+}
