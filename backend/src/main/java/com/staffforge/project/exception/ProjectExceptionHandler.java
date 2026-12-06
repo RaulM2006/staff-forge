@@ -1,5 +1,6 @@
 package com.staffforge.project.exception;
 
+import com.staffforge.allocation.exception.PositionNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -17,6 +18,11 @@ public class ProjectExceptionHandler {
 
     @ExceptionHandler(ProjectNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleNotFound(ProjectNotFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage());
+    }
+
+    @ExceptionHandler(PositionNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handlePositionNotFound(PositionNotFoundException ex) {
         return error(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage());
     }
 

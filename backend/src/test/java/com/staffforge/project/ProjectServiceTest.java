@@ -5,6 +5,9 @@ import com.staffforge.project.dto.ProjectPositionResponseDto;
 import com.staffforge.project.dto.ProjectRequestDto;
 import com.staffforge.project.dto.ProjectResponseDto;
 import com.staffforge.project.exception.ProjectNotFoundException;
+import com.staffforge.skill.Skill;
+import com.staffforge.skill.SkillRepository;
+import com.staffforge.skill.exception.SkillNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,6 +30,9 @@ class ProjectServiceTest {
 
     @Mock
     private ProjectPositionRepository positionRepository;
+
+    @Mock
+    private SkillRepository skillRepository;
 
     @InjectMocks
     private ProjectService projectService;
@@ -100,6 +106,52 @@ class ProjectServiceTest {
 
         assertThrows(ProjectNotFoundException.class, () -> projectService.addPosition(
                 99L, new ProjectPositionRequestDto("Developer", "Build", SeniorityLevel.MID)));
+        verify(positionRepository, never()).save(any(ProjectPosition.class));
+    }
+
+    @Test
+    void shouldAttachRequiredSkillsWhenAddingPosition() {
+        Project project = new Project("StaffForge", "Description",
+                LocalDate.of(2026, 1, 1), null, ProjectStatus.ACTIVE);
+        project.setId(1L);
+
+        Skill java = new Skill("Java", "Backend", "Java 21");
+        java.setId(100L);
+        Skill spring = new Skill("Spring Boot", "Backend", "Spring");
+        spring.setId(101L);
+
+        when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
+        when(skillRepository.findById(100L)).thenReturn(Optional.of(java));
+        when(skillRepository.findById(101L)).thenReturn(Optional.of(spring));
+        when(positionRepository.save(any(ProjectPosition.class))).thenAnswer(invocation -> {
+            ProjectPosition position = invocation.getArgument(0);
+            position.setId(11L);
+            return position;
+        });
+
+        ProjectPositionRequestDto request = new ProjectPositionRequestDto(
+                "Backend Developer", "Build APIs", SeniorityLevel.SENIOR, List.of(101L, 100L, 101L));
+        ProjectPositionResponseDto result = projectService.addPosition(1L, request);
+
+        assertEquals(11L, result.getId());
+        assertEquals(2, result.getRequiredSkills().size());
+        assertEquals("Java", result.getRequiredSkills().get(0).getName());
+        assertEquals("Spring Boot", result.getRequiredSkills().get(1).getName());
+    }
+
+    @Test
+    void shouldThrowSkillNotFoundWhenPositionReferencesUnknownSkill() {
+        Project project = new Project("StaffForge", "Description",
+                LocalDate.of(2026, 1, 1), null, ProjectStatus.ACTIVE);
+        project.setId(1L);
+
+        when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
+        when(skillRepository.findById(999L)).thenReturn(Optional.empty());
+
+        ProjectPositionRequestDto request = new ProjectPositionRequestDto(
+                "Backend Developer", "Build APIs", SeniorityLevel.SENIOR, List.of(999L));
+
+        assertThrows(SkillNotFoundException.class, () -> projectService.addPosition(1L, request));
         verify(positionRepository, never()).save(any(ProjectPosition.class));
     }
 }
