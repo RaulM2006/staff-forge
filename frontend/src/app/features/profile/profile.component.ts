@@ -31,6 +31,11 @@ export class ProfileComponent implements OnInit {
   readonly addSkillError = signal<string | null>(null);
   readonly removingSkillId = signal<number | null>(null);
 
+  private static readonly MAX_RESUME_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+  readonly isUploadingResume = signal(false);
+  readonly isOpeningResume = signal(false);
+  readonly resumeError = signal<string | null>(null);
+
   readonly proficiencyLevels: { value: ProficiencyLevel; label: string; description: string }[] = [
     { value: 'BEGINNER', label: 'Beginner', description: 'Basic understanding and limited practical experience' },
     { value: 'INTERMEDIATE', label: 'Intermediate', description: 'Practical application and autonomous working knowledge' },
@@ -42,6 +47,11 @@ export class ProfileComponent implements OnInit {
     skillId: ['', [Validators.required]],
     proficiencyLevel: ['INTERMEDIATE' as ProficiencyLevel, [Validators.required]],
     yearsOfExperience: [1, [Validators.required, Validators.min(0), Validators.max(50)]]
+  });
+
+  readonly hasResume = computed(() => {
+    const url = this.profile()?.resumeUrl;
+    return typeof url === 'string' && url.trim().length > 0;
   });
 
   readonly userInitials = computed(() => {
@@ -199,6 +209,92 @@ export class ProfileComponent implements OnInit {
           this.notify.error(
             extractErrorMessage(error, `Failed to remove "${skill.skillName}". Please try again.`)
           );
+        }
+      }
+    });
+  }
+
+  onResumeFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    this.resumeError.set(null);
+
+    const isPdf =
+      file.type === 'application/pdf' ||
+      file.name.toLowerCase().endsWith('.pdf');
+
+    if (!isPdf) {
+      this.resumeError.set('Only PDF files (.pdf) are allowed.');
+      if (input) input.value = '';
+      return;
+    }
+
+    if (file.size === 0) {
+      this.resumeError.set('The selected PDF file is empty.');
+      if (input) input.value = '';
+      return;
+    }
+
+    if (file.size > ProfileComponent.MAX_RESUME_SIZE_BYTES) {
+      this.resumeError.set('Resume file size cannot exceed 10 MB.');
+      if (input) input.value = '';
+      return;
+    }
+
+    this.isUploadingResume.set(true);
+
+    this.profileService.uploadResume(file).subscribe({
+      next: (updatedProfile) => {
+        this.profile.set(updatedProfile);
+        this.isUploadingResume.set(false);
+        if (input) input.value = '';
+        this.notify.success('Your PDF resume was uploaded successfully.');
+      },
+      error: (error: unknown) => {
+        this.isUploadingResume.set(false);
+        if (input) input.value = '';
+
+        if (error instanceof HttpErrorResponse) {
+          if (error.status === 413) {
+            this.resumeError.set('Resume file size exceeds the 10 MB limit.');
+          } else if (error.error?.message && typeof error.error.message === 'string') {
+            this.resumeError.set(error.error.message);
+          } else {
+            this.resumeError.set('Failed to upload resume. Please try again.');
+          }
+        } else {
+          this.resumeError.set('An unexpected error occurred while uploading your resume.');
+        }
+      }
+    });
+  }
+
+  onViewMyResume(): void {
+    if (this.isOpeningResume() || !this.hasResume()) {
+      return;
+    }
+
+    this.isOpeningResume.set(true);
+    this.resumeError.set(null);
+
+    this.profileService.getMyResume().subscribe({
+      next: (blob) => {
+        this.isOpeningResume.set(false);
+        const opened = this.profileService.openResumeBlob(blob);
+        if (!opened) {
+          this.resumeError.set('Pop-up was blocked by your browser. Please allow pop-ups to view your resume.');
+        }
+      },
+      error: (error: unknown) => {
+        this.isOpeningResume.set(false);
+        if (error instanceof HttpErrorResponse && error.status === 404) {
+          this.resumeError.set('Resume file could not be found. Please upload it again.');
+        } else {
+          this.resumeError.set('Failed to open your resume. Please try again.');
         }
       }
     });

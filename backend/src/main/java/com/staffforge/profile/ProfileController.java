@@ -11,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -108,6 +109,20 @@ public class ProfileController {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"resume.pdf\"")
+                .body(new InputStreamResource(stream));
+    }
+
+    /**
+     * GET /api/profiles/{userId}/resume
+     * Securely streams an engineer's uploaded PDF resume for privileged roles (PM, RM, HR, ADMIN).
+     */
+    @GetMapping(value = "/{userId}/resume", produces = MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER', 'RESOURCE_MANAGER', 'HR')")
+    public ResponseEntity<Resource> getResumeByUserId(@PathVariable Long userId) {
+        ResponseInputStream<GetObjectResponse> stream = profileService.getResumeByUserId(userId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"resume-" + userId + ".pdf\"")
                 .body(new InputStreamResource(stream));
     }
 }

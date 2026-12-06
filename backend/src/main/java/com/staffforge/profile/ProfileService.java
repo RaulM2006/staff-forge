@@ -167,13 +167,28 @@ public class ProfileService {
     }
 
     /**
-     * Retrieves the resume input stream for the given employee.
+     * Retrieves the resume input stream for the currently authenticated employee.
      *
      * @param email the email extracted from the JWT
      */
     public ResponseInputStream<GetObjectResponse> getResume(String email) {
         EmployeeProfile profile = findProfileByEmail(email);
+        return getResumeForProfile(profile);
+    }
 
+    /**
+     * Retrieves the resume input stream for any employee by user ID (used by PM/RM/HR/ADMIN).
+     *
+     * @param userId the target employee's User ID
+     */
+    public ResponseInputStream<GetObjectResponse> getResumeByUserId(Long userId) {
+        EmployeeProfile profile = employeeProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ProfileNotFoundException(
+                        "No employee profile found for user id: " + userId));
+        return getResumeForProfile(profile);
+    }
+
+    private ResponseInputStream<GetObjectResponse> getResumeForProfile(EmployeeProfile profile) {
         if (profile.getResumeUrl() == null || profile.getResumeUrl().isBlank()) {
             throw new ResumeNotFoundException("No resume has been uploaded for this profile.");
         }
