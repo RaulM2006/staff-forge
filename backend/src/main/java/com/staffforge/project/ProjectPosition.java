@@ -1,11 +1,14 @@
 package com.staffforge.project;
 
 import com.staffforge.allocation.Allocation;
+import com.staffforge.skill.Skill;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * A role/slot that a project needs to fill (e.g. "Backend Developer", SENIOR).
@@ -36,6 +39,14 @@ public class ProjectPosition {
     @OneToMany(mappedBy = "position")
     private List<Allocation> allocations = new ArrayList<>();
 
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "project_position_skills",
+            joinColumns = @JoinColumn(name = "position_id"),
+            inverseJoinColumns = @JoinColumn(name = "skill_id")
+    )
+    private Set<Skill> requiredSkills = new LinkedHashSet<>();
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -64,6 +75,10 @@ public class ProjectPosition {
     public SeniorityLevel getSeniorityLevel() { return seniorityLevel; }
     public void setSeniorityLevel(SeniorityLevel seniorityLevel) { this.seniorityLevel = seniorityLevel; }
     public List<Allocation> getAllocations() { return allocations; }
+    public Set<Skill> getRequiredSkills() { return requiredSkills; }
+    public void setRequiredSkills(Set<Skill> requiredSkills) {
+        this.requiredSkills = requiredSkills != null ? requiredSkills : new LinkedHashSet<>();
+    }
     public LocalDateTime getCreatedAt() { return createdAt; }
 
     @Override
