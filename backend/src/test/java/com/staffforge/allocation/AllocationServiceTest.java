@@ -2,6 +2,7 @@ package com.staffforge.allocation;
 
 import com.staffforge.allocation.dto.AllocationResponseDto;
 import com.staffforge.allocation.dto.CreateAllocationRequestDto;
+import com.staffforge.allocation.dto.MyAllocationResponseDto;
 import com.staffforge.allocation.exception.DuplicateAllocationException;
 import com.staffforge.allocation.exception.InsufficientCapacityException;
 import com.staffforge.allocation.exception.InvalidAllocationDateException;
@@ -13,6 +14,7 @@ import com.staffforge.profile.exception.ProfileNotFoundException;
 import com.staffforge.project.Project;
 import com.staffforge.project.ProjectPosition;
 import com.staffforge.project.ProjectPositionRepository;
+import com.staffforge.project.ProjectStatus;
 import com.staffforge.project.SeniorityLevel;
 import com.staffforge.user.Role;
 import com.staffforge.user.User;
@@ -26,6 +28,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -168,5 +171,67 @@ class AllocationServiceTest {
         assertThrows(InsufficientCapacityException.class, () -> allocationService.createAllocation(request));
         verify(employeeProfileRepository, never()).save(any());
         verify(allocationRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Should return employee allocations with project manager name and allocation percentage")
+    void shouldReturnMyAllocationsWithPmName() {
+        User pm = new User("pm@staffforge.com", "pwd", "Maria", "Popescu", Role.PROJECT_MANAGER);
+        pm.setId(2L);
+
+        Project project = position.getProject();
+        project.setDescription("Core platform");
+        project.setStatus(ProjectStatus.ACTIVE);
+        project.setProjectManager(pm);
+
+        Allocation allocation = new Allocation(position, employee, 60, LocalDate.of(2026, 1, 15), null);
+        allocation.setId(500L);
+
+        when(userRepository.findByEmail("emp@staffforge.com")).thenReturn(Optional.of(employee));
+        when(allocationRepository.findByUserIdWithProjectAndManager(3L)).thenReturn(List.of(allocation));
+
+        List<MyAllocationResponseDto> result = allocationService.getMyAllocations("emp@staffforge.com");
+
+        assertEquals(1, result.size());
+        MyAllocationResponseDto dto = result.get(0);
+        assertEquals(500L, dto.getId());
+        assertEquals(10L, dto.getProjectId());
+        assertEquals("StaffForge Core", dto.getProjectName());
+        assertEquals("Core platform", dto.getProjectDescription());
+        assertEquals(ProjectStatus.ACTIVE, dto.getProjectStatus());
+        assertEquals("Maria Popescu", dto.getProjectManagerName());
+        assertEquals("pm@staffforge.com", dto.getProjectManagerEmail());
+        assertEquals(100L, dto.getPositionId());
+        assertEquals("Backend Developer", dto.getPositionTitle());
+        assertEquals(SeniorityLevel.MID, dto.getSeniorityLevel());
+        assertEquals(60, dto.getAllocationPercentage());
+        assertEquals(LocalDate.of(2026, 1, 15), dto.getStartDate());
+        assertNull(dto.getEndDate());
+    }
+
+    @Test
+    @DisplayName("Should return null PM name when project has no assigned manager")
+    void shouldHandleProjectWithoutManager() {
+        Allocation allocation = new Allocation(position, employee, 40, LocalDate.of(2026, 2, 1), LocalDate.of(2026, 8, 1));
+        allocation.setId(501L);
+
+        when(userRepository.findByEmail("emp@staffforge.com")).thenReturn(Optional.of(employee));
+        when(allocationRepository.findByUserIdWithProjectAndManager(3L)).thenReturn(List.of(allocation));
+
+        List<MyAllocationResponseDto> result = allocationService.getMyAllocations("emp@staffforge.com");
+
+        assertEquals(1, result.size());
+        assertNull(result.get(0).getProjectManagerName());
+        assertNull(result.get(0).getProjectManagerEmail());
+        assertEquals(40, result.get(0).getAllocationPercentage());
+    }
+
+    @Test
+    @DisplayName("Should throw UserNotFoundException when getting allocations for unknown email")
+    void shouldThrowWhenGetMyAllocationsUserNotFound() {
+        when(userRepository.findByEmail("missing@staffforge.com")).thenReturn(Optional.empty());
+
+        assertThrows(UserNotFoundException.class, () -> allocationService.getMyAllocations("missing@staffforge.com"));
+        verify(allocationRepository, never()).findByUserIdWithProjectAndManager(any());
     }
 }

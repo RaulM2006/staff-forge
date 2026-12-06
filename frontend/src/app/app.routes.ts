@@ -5,6 +5,7 @@ import { LoginComponent } from './features/auth/login/login.component';
 import { SkillCatalogComponent } from './features/skills/skill-catalog/skill-catalog.component';
 import { ProfileComponent } from './features/profile/profile.component';
 import { ProjectsComponent } from './features/projects/projects.component';
+import { MyProjectsComponent } from './features/my-projects/my-projects.component';
 import { authGuard } from './core/guards/auth.guard';
 import { roleGuard } from './core/guards/role.guard';
 import { Role } from './core/models/user.model';
@@ -63,6 +64,15 @@ export const routes: Routes = [
         data: {
           title: 'Projects',
           roles: [Role.ADMIN, Role.PROJECT_MANAGER]
+        }
+      },
+      {
+        path: 'my-projects',
+        component: MyProjectsComponent,
+        canActivate: [roleGuard],
+        data: {
+          title: 'My Projects',
+          roles: [Role.ADMIN, Role.PROJECT_MANAGER, Role.RESOURCE_MANAGER, Role.HR, Role.EMPLOYEE]
         }
       },
       {

@@ -15,6 +15,8 @@ public class ProjectResponseDto {
     private LocalDate startDate;
     private LocalDate endDate;
     private ProjectStatus status;
+    private Long projectManagerId;
+    private String projectManagerName;
     private LocalDateTime createdAt;
     private List<ProjectPositionResponseDto> positions;
 
@@ -23,12 +25,21 @@ public class ProjectResponseDto {
     public ProjectResponseDto(Long id, String name, String description, LocalDate startDate,
                               LocalDate endDate, ProjectStatus status, LocalDateTime createdAt,
                               List<ProjectPositionResponseDto> positions) {
+        this(id, name, description, startDate, endDate, status, null, null, createdAt, positions);
+    }
+
+    public ProjectResponseDto(Long id, String name, String description, LocalDate startDate,
+                              LocalDate endDate, ProjectStatus status, Long projectManagerId,
+                              String projectManagerName, LocalDateTime createdAt,
+                              List<ProjectPositionResponseDto> positions) {
         this.id = id;
         this.name = name;
         this.description = description;
         this.startDate = startDate;
         this.endDate = endDate;
         this.status = status;
+        this.projectManagerId = projectManagerId;
+        this.projectManagerName = projectManagerName;
         this.createdAt = createdAt;
         this.positions = positions;
     }
@@ -38,10 +49,16 @@ public class ProjectResponseDto {
         List<ProjectPositionResponseDto> positions = project.getPositions().stream()
                 .map(ProjectPositionResponseDto::fromEntity)
                 .toList();
+        Long pmId = null;
+        String pmName = null;
+        if (project.getProjectManager() != null) {
+            pmId = project.getProjectManager().getId();
+            pmName = (project.getProjectManager().getFirstName() + " " + project.getProjectManager().getLastName()).trim();
+        }
         return new ProjectResponseDto(
                 project.getId(), project.getName(), project.getDescription(),
                 project.getStartDate(), project.getEndDate(), project.getStatus(),
-                project.getCreatedAt(), positions
+                pmId, pmName, project.getCreatedAt(), positions
         );
     }
 
@@ -57,6 +74,10 @@ public class ProjectResponseDto {
     public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
     public ProjectStatus getStatus() { return status; }
     public void setStatus(ProjectStatus status) { this.status = status; }
+    public Long getProjectManagerId() { return projectManagerId; }
+    public void setProjectManagerId(Long projectManagerId) { this.projectManagerId = projectManagerId; }
+    public String getProjectManagerName() { return projectManagerName; }
+    public void setProjectManagerName(String projectManagerName) { this.projectManagerName = projectManagerName; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public List<ProjectPositionResponseDto> getPositions() { return positions; }

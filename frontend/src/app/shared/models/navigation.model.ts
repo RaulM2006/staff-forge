@@ -42,6 +42,13 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     group: 'primary'
   },
   {
+    label: 'My Projects',
+    icon: 'work_outline',
+    route: '/my-projects',
+    roles: [Role.ADMIN, Role.PROJECT_MANAGER, Role.RESOURCE_MANAGER, Role.HR, Role.EMPLOYEE],
+    group: 'primary'
+  },
+  {
     label: 'Allocations',
     icon: 'event_note',
     route: '/allocations',

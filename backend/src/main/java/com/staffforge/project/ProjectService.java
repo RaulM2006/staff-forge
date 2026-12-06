@@ -8,6 +8,7 @@ import com.staffforge.project.exception.ProjectNotFoundException;
 import com.staffforge.skill.Skill;
 import com.staffforge.skill.SkillRepository;
 import com.staffforge.skill.exception.SkillNotFoundException;
+import com.staffforge.user.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,13 +23,16 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final ProjectPositionRepository positionRepository;
     private final SkillRepository skillRepository;
+    private final UserRepository userRepository;
 
     public ProjectService(ProjectRepository projectRepository,
                           ProjectPositionRepository positionRepository,
-                          SkillRepository skillRepository) {
+                          SkillRepository skillRepository,
+                          UserRepository userRepository) {
         this.projectRepository = projectRepository;
         this.positionRepository = positionRepository;
         this.skillRepository = skillRepository;
+        this.userRepository = userRepository;
     }
 
     public List<ProjectResponseDto> getAllProjects() {
@@ -39,6 +43,11 @@ public class ProjectService {
 
     @Transactional
     public ProjectResponseDto createProject(ProjectRequestDto request) {
+        return createProject(request, null);
+    }
+
+    @Transactional
+    public ProjectResponseDto createProject(ProjectRequestDto request, String creatorEmail) {
         validateDates(request.getStartDate(), request.getEndDate());
 
         ProjectStatus status = request.getStatus() != null
@@ -52,6 +61,10 @@ public class ProjectService {
                 request.getEndDate(),
                 status
         );
+
+        if (creatorEmail != null && !creatorEmail.isBlank() && userRepository != null) {
+            userRepository.findByEmail(creatorEmail).ifPresent(project::setProjectManager);
+        }
 
         Project saved = projectRepository.save(project);
         return ProjectResponseDto.fromEntity(saved);
