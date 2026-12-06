@@ -22,6 +22,7 @@ export interface Profile {
   seniorityLevel?: string | null;
   capacityPercentage?: number | null;
   bio?: string | null;
+  resumeUrl?: string | null;
   createdAt?: string | null;
   skills: EmployeeSkill[];
 }

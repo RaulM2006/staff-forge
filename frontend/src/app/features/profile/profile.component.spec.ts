@@ -49,7 +49,14 @@ describe('ProfileComponent', () => {
   ];
 
   beforeEach(async () => {
-    profileServiceSpy = jasmine.createSpyObj('ProfileService', ['getMyProfile', 'addSkill', 'removeSkill']);
+    profileServiceSpy = jasmine.createSpyObj('ProfileService', [
+      'getMyProfile',
+      'addSkill',
+      'removeSkill',
+      'uploadResume',
+      'getMyResume',
+      'openResumeBlob'
+    ]);
     skillServiceSpy = jasmine.createSpyObj('SkillService', ['getSkills']);
     notifySpy = jasmine.createSpyObj('NotificationService', ['success', 'error', 'warning', 'info', 'dismiss']);
 
@@ -247,6 +254,86 @@ describe('ProfileComponent', () => {
       const errorAlert = fixture.debugElement.query(By.css('[role="alert"]'));
       expect(errorAlert).toBeTruthy();
       expect(errorAlert.nativeElement.textContent).toContain('Failed to load profile');
+    });
+  });
+
+  describe('Resume Upload & View Flow', () => {
+    it('should reject non-PDF files without calling uploadResume', () => {
+      const txtFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+      const event = { target: { files: [txtFile], value: 'notes.txt' } } as unknown as Event;
+
+      component.onResumeFileSelected(event);
+      fixture.detectChanges();
+
+      expect(profileServiceSpy.uploadResume).not.toHaveBeenCalled();
+      expect(component.resumeError()).toContain('Only PDF');
+      expect(fixture.debugElement.query(By.css('#resume-error-alert'))).toBeTruthy();
+    });
+
+    it('should reject PDF files exceeding 10 MB', () => {
+      const oversizedFile = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'huge.pdf', {
+        type: 'application/pdf'
+      });
+      const event = { target: { files: [oversizedFile], value: 'huge.pdf' } } as unknown as Event;
+
+      component.onResumeFileSelected(event);
+      fixture.detectChanges();
+
+      expect(profileServiceSpy.uploadResume).not.toHaveBeenCalled();
+      expect(component.resumeError()).toContain('10 MB');
+    });
+
+    it('should upload a valid PDF, update profile resumeUrl, and show View Resume button', () => {
+      const pdfFile = new File(['%PDF-1.4'], 'cv.pdf', { type: 'application/pdf' });
+      const updatedProfile: Profile = {
+        ...mockProfile,
+        resumeUrl: 'http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf'
+      };
+      profileServiceSpy.uploadResume.and.returnValue(of(updatedProfile));
+
+      const event = { target: { files: [pdfFile], value: 'cv.pdf' } } as unknown as Event;
+      component.onResumeFileSelected(event);
+      fixture.detectChanges();
+
+      expect(profileServiceSpy.uploadResume).toHaveBeenCcalledWith(pdfFile);
+      expect(component.hasResume()).toBeTrue();
+      expect(notifySpy.success).toHaveBeenCalledWith(
+        'Your PDF resume was uploaded successfully.'
+      );
+      expect(fixture.debugElement.query(By.css('#view-my-resume-btn'))).toBeTruthy();
+    });
+
+    it('should fetch and open the current user resume in a new tab', () => {
+      component.profile.set({
+        ...mockProfile,
+        resumeUrl: 'http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf'
+      });
+      fixture.detectChanges();
+
+      const fakeBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+      profileServiceSpy.getMyResume.and.returnValue(of(fakeBlob));
+      profileServiceSpy.openResumeBlob.and.returnValue(true);
+
+      component.onViewMyResume();
+
+      expect(profileServiceSpy.getMyResume).toHaveBeenCalled();
+      expect(profileServiceSpy.openResumeBlob).toHaveBeenCalledWith(fakeBlob);
+      expect(component.resumeError()).toBeNull();
+    });
+
+    it('should show error if viewing resume returns 404', () => {
+      component.profile.set({
+        ...mockProfile,
+        resumeUrl: 'http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf'
+      });
+      profileServiceSpy.getMyResume.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' }))
+      );
+
+      component.onViewMyResume();
+      fixture.detectChanges();
+
+      expect(component.resumeError()).toContain('could not be found');
     });
   });
 });
