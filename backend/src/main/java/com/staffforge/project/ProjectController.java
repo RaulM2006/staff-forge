@@ -1,5 +1,6 @@
 package com.staffforge.project;
 
+import com.staffforge.project.dto.EngineerMatchResponseDto;
 import com.staffforge.project.dto.ProjectPositionRequestDto;
 import com.staffforge.project.dto.ProjectPositionResponseDto;
 import com.staffforge.project.dto.ProjectRequestDto;
@@ -17,9 +18,11 @@ import java.util.List;
 public class ProjectController {
 
     private final ProjectService projectService;
+    private final MatchService matchService;
 
-    public ProjectController(ProjectService projectService) {
+    public ProjectController(ProjectService projectService, MatchService matchService) {
         this.projectService = projectService;
+        this.matchService = matchService;
     }
 
     @PostMapping
@@ -42,5 +45,11 @@ public class ProjectController {
             @Valid @RequestBody ProjectPositionRequestDto request) {
         ProjectPositionResponseDto created = projectService.addPosition(id, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @GetMapping("/positions/{id}/matches")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER', 'RESOURCE_MANAGER')")
+    public ResponseEntity<List<EngineerMatchResponseDto>> getPositionMatches(@PathVariable Long id) {
+        return ResponseEntity.ok(matchService.getMatchesForPosition(id));
     }
 }

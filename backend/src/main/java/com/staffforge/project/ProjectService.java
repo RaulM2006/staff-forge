@@ -5,10 +5,15 @@ import com.staffforge.project.dto.ProjectPositionResponseDto;
 import com.staffforge.project.dto.ProjectRequestDto;
 import com.staffforge.project.dto.ProjectResponseDto;
 import com.staffforge.project.exception.ProjectNotFoundException;
+import com.staffforge.skill.Skill;
+import com.staffforge.skill.SkillRepository;
+import com.staffforge.skill.exception.SkillNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
@@ -16,11 +21,14 @@ public class ProjectService {
 
     private final ProjectRepository projectRepository;
     private final ProjectPositionRepository positionRepository;
+    private final SkillRepository skillRepository;
 
     public ProjectService(ProjectRepository projectRepository,
-                          ProjectPositionRepository positionRepository) {
+                          ProjectPositionRepository positionRepository,
+                          SkillRepository skillRepository) {
         this.projectRepository = projectRepository;
         this.positionRepository = positionRepository;
+        this.skillRepository = skillRepository;
     }
 
     public List<ProjectResponseDto> getAllProjects() {
@@ -60,6 +68,19 @@ public class ProjectService {
                 request.getDescription(),
                 request.getSeniorityLevel()
         );
+
+        if (request.getSkillIds() != null && !request.getSkillIds().isEmpty()) {
+            Set<Skill> skills = new LinkedHashSet<>();
+            for (Long skillId : new LinkedHashSet<>(request.getSkillIds())) {
+                if (skillId == null) {
+                    continue;
+                }
+                Skill skill = skillRepository.findById(skillId)
+                        .orElseThrow(() -> new SkillNotFoundException(skillId));
+                skills.add(skill);
+            }
+            position.setRequiredSkills(skills);
+        }
 
         project.addPosition(position);
         ProjectPosition saved = positionRepository.save(position);
