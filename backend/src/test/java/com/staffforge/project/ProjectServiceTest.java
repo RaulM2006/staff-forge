@@ -8,6 +8,9 @@ import com.staffforge.project.exception.ProjectNotFoundException;
 import com.staffforge.skill.Skill;
 import com.staffforge.skill.SkillRepository;
 import com.staffforge.skill.exception.SkillNotFoundException;
+import com.staffforge.user.Role;
+import com.staffforge.user.User;
+import com.staffforge.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -34,6 +37,9 @@ class ProjectServiceTest {
     @Mock
     private SkillRepository skillRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     @InjectMocks
     private ProjectService projectService;
 
@@ -55,6 +61,28 @@ class ProjectServiceTest {
         assertEquals("StaffForge", result.getName());
         assertEquals(ProjectStatus.PLANNED, result.getStatus());
         verify(projectRepository).save(any(Project.class));
+    }
+
+    @Test
+    void shouldAssignProjectManagerWhenCreatorEmailIsProvided() {
+        User pm = new User("pm@staffforge.com", "pwd", "Maria", "Popescu", Role.PROJECT_MANAGER);
+        pm.setId(2L);
+
+        ProjectRequestDto request = new ProjectRequestDto(
+                "StaffForge", "Project description",
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), ProjectStatus.ACTIVE);
+
+        when(userRepository.findByEmail("pm@staffforge.com")).thenReturn(Optional.of(pm));
+        when(projectRepository.save(any(Project.class))).thenAnswer(invocation -> {
+            Project project = invocation.getArgument(0);
+            project.setId(1L);
+            return project;
+        });
+
+        ProjectResponseDto result = projectService.createProject(request, "pm@staffforge.com");
+
+        assertEquals(2L, result.getProjectManagerId());
+        assertEquals("Maria Popescu", result.getProjectManagerName());
     }
 
     @Test
