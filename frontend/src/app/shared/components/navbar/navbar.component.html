@@ -23,7 +23,12 @@
     </button>
 
     <!-- User avatar & dropdown -->
-    <button mat-icon-button [matMenuTriggerFor]="userMenu" class="ml-1" aria-label="User menu">
+    <button
+      type="button"
+      [matMenuTriggerFor]="userMenu"
+      class="ml-2 p-0.5 rounded-full flex items-center justify-center hover:ring-4 hover:ring-slate-200/75 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 transition"
+      aria-label="User menu"
+    >
       <div class="w-8 h-8 rounded-full bg-sf-primary flex items-center justify-center">
         <span class="text-white text-sm font-medium leading-none">{{ userInitials() }}</span>
       </div>
@@ -39,6 +44,12 @@
         <mat-icon>person</mat-icon>
         <span>Profile</span>
       </button>
+      @if (user()?.role === 'ADMIN' || user()?.role === 'PROJECT_MANAGER') {
+        <button mat-menu-item routerLink="/security/2fa">
+          <mat-icon>verified_user</mat-icon>
+          <span>2FA Security</span>
+        </button>
+      }
       <button mat-menu-item>
         <mat-icon>settings</mat-icon>
         <span>Settings</span>

@@ -79,6 +79,13 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     group: 'secondary'
   },
   {
+    label: '2FA Security',
+    icon: 'verified_user',
+    route: '/security/2fa',
+    roles: [Role.ADMIN, Role.PROJECT_MANAGER],
+    group: 'secondary'
+  },
+  {
     label: 'Settings',
     icon: 'settings',
     route: '/settings',

@@ -238,4 +238,99 @@ describe('LoginComponent', () => {
       expect(passwordInput.type).toBe('text');
     });
   });
+
+  describe('Two-Factor Authentication (2FA) Login Step', () => {
+    it('should transition to Step 2 when backend responds with 401 TOTP_REQUIRED', () => {
+      const totpRequiredError = new HttpErrorResponse({
+        status: 401,
+        statusText: 'Unauthorized',
+        error: { code: 'TOTP_REQUIRED', message: 'A 6-digit TOTP code is required for this account' }
+      });
+      authServiceSpy.login.and.returnValue(throwError(() => totpRequiredError));
+
+      component.loginForm.setValue({
+        email: 'admin@staffforge.com',
+        password: 'Admin123!'
+      });
+
+      component.onSubmit();
+      fixture.detectChanges();
+
+      expect(component.requiresTotp()).toBeTrue();
+      expect(component.errorMessage()).toBeNull();
+      expect(fixture.debugElement.query(By.css('#totpCode'))).toBeTruthy();
+      expect(fixture.debugElement.query(By.css('#email'))).toBeNull();
+    });
+
+    it('should validate 6-digit TOTP code before submitting Step 2', () => {
+      component.loginForm.setValue({
+        email: 'admin@staffforge.com',
+        password: 'Admin123!'
+      });
+      component.requiresTotp.set(true);
+      fixture.detectChanges();
+
+      component.totpForm.setValue({ totpCode: '123' });
+      component.onSubmit();
+      fixture.detectChanges();
+
+      expect(component.totpCode?.invalid).toBeTrue();
+      expect(authServiceSpy.login).not.toHaveBeenCalled();
+      expect(fixture.debugElement.query(By.css('#totp-error')).nativeElement.textContent).toContain('6-digit numeric code');
+    });
+
+    it('should submit credentials with 6-digit totpCode and redirect on success', () => {
+      authServiceSpy.login.and.returnValue(of(mockAuthResponse));
+
+      component.loginForm.setValue({
+        email: 'admin@staffforge.com',
+        password: 'Admin123!'
+      });
+      component.requiresTotp.set(true);
+      component.totpForm.setValue({ totpCode: '123456' });
+
+      component.onSubmit();
+
+      expect(authServiceSpy.login).toHaveBeenCalledWith({
+        email: 'admin@staffforge.com',
+        password: 'Admin123!',
+        totpCode: '123456'
+      });
+      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('should stay on Step 2 and show error on 401 INVALID_TOTP_CODE', () => {
+      const invalidCodeError = new HttpErrorResponse({
+        status: 401,
+        statusText: 'Unauthorized',
+        error: { code: 'INVALID_TOTP_CODE', message: 'Invalid TOTP code' }
+      });
+      authServiceSpy.login.and.returnValue(throwError(() => invalidCodeError));
+
+      component.loginForm.setValue({
+        email: 'admin@staffforge.com',
+        password: 'Admin123!'
+      });
+      component.requiresTotp.set(true);
+      component.totpForm.setValue({ totpCode: '999999' });
+
+      component.onSubmit();
+      fixture.detectChanges();
+
+      expect(component.requiresTotp()).toBeTrue();
+      expect(component.errorMessage()).toContain('Invalid 6-digit authentication code');
+    });
+
+    it('should allow returning to Step 1 via backToCredentials', () => {
+      component.requiresTotp.set(true);
+      component.errorMessage.set('Invalid 6-digit authentication code');
+      component.totpForm.setValue({ totpCode: '111111' });
+
+      component.backToCredentials();
+
+      expect(component.requiresTotp()).toBeFalse();
+      expect(component.errorMessage()).toBeNull();
+      expect(component.totpCode?.value).toBeNull();
+    });
+  });
 });
