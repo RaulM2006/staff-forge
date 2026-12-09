@@ -1,0 +1,288 @@
+<div
+  class="fixed inset-0 z-50 overflow-y-auto"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="smart-match-modal-title"
+>
+  <!-- Backdrop -->
+  <div
+    class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity"
+    (click)="onClose()"
+  ></div>
+
+  <div class="flex min-h-full items-center justify-center p-4">
+    <div
+      class="relative w-full max-w-3xl transform overflow-hidden rounded-2xl bg-white text-left shadow-xl transition-all border border-slate-200"
+    >
+      <!-- Header -->
+      <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="smart-match-modal-title" class="text-lg font-bold text-slate-900">
+              Smart Match Recommendations
+            </h3>
+            <span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              {{ position().seniorityLevel }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">
+            Position: <span class="font-semibold text-slate-700">{{ position().title }}</span>
+            · Project: <span class="font-semibold text-slate-700">{{ project().name }}</span>
+          </p>
+        </div>
+
+        <button
+          id="close-smart-match-btn"
+          type="button"
+          (click)="onClose()"
+          [disabled]="allocatingUserId() !== null"
+          class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition disabled:opacity-50"
+          aria-label="Close smart match modal"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Allocation Date Controls -->
+      <div class="px-6 py-3 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center gap-4 text-xs">
+        <div class="flex items-center gap-2">
+          <label for="allocation-start-date" class="font-semibold text-slate-600 whitespace-nowrap">
+            Start Date
+          </label>
+          <input
+            id="allocation-start-date"
+            type="date"
+            [ngModel]="startDate()"
+            (ngModelChange)="startDate.set($event)"
+            class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label for="allocation-end-date" class="font-semibold text-slate-600 whitespace-nowrap">
+            End Date
+          </label>
+          <input
+            id="allocation-end-date"
+            type="date"
+            [ngModel]="endDate()"
+            (ngModelChange)="endDate.set($event)"
+            class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+
+        <span class="text-slate-400 ml-auto hidden sm:inline">
+          Ranked by skills (50%), seniority (30%) & bench time (20%)
+        </span>
+      </div>
+
+      <!-- Body -->
+      <div class="p-6 max-h-[65vh] overflow-y-auto space-y-4">
+        <!-- Action Error Banner -->
+        <div
+          *ngIf="actionError() as error"
+          id="smart-match-action-error"
+          class="p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm flex items-start justify-between gap-3"
+          role="alert"
+        >
+          <span class="font-medium">{{ error }}</span>
+          <button
+            type="button"
+            (click)="actionError.set(null)"
+            class="text-red-400 hover:text-red-600"
+            aria-label="Dismiss error"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Loading State -->
+        <div *ngIf="isLoading()" id="smart-match-loading" class="py-12 text-center text-slate-500">
+          <svg class="animate-spin h-8 w-8 text-blue-600 mx-auto mb-3" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          <p class="text-sm font-medium">Finding best matching engineers...</p>
+        </div>
+
+        <!-- Load Error State -->
+        <div
+          *ngIf="!isLoading() && loadError() as error"
+          id="smart-match-load-error"
+          class="p-6 rounded-xl bg-red-50 border border-red-200 text-center space-y-3"
+          role="alert"
+        >
+          <p class="text-sm font-medium text-red-700">{{ error }}</p>
+          <button
+            type="button"
+            (click)="loadMatches()"
+            class="inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-red-600 hover:bg-red-700 transition"
+          >
+            Retry
+          </button>
+        </div>
+
+        <!-- Empty State -->
+        <div
+          *ngIf="!isLoading() && !loadError() && matches().length === 0"
+          id="smart-match-empty"
+          class="py-12 text-center space-y-2"
+        >
+          <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+          <h4 class="text-sm font-semibold text-slate-900">No available engineers found</h4>
+          <p class="text-xs text-slate-500 max-w-sm mx-auto">
+            All eligible engineers are either at 0% available capacity or already allocated to this position.
+          </p>
+        </div>
+
+        <!-- Ranked Candidate List -->
+        <div *ngIf="!isLoading() && !loadError() && matches().length > 0" class="space-y-3">
+          <div
+            *ngFor="let match of matches()"
+            [attr.data-match-user-id]="match.userId"
+            class="p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <!-- Left: Rank + Candidate Info -->
+            <div class="flex items-start gap-3.5 min-w-0 flex-1">
+              <!-- Rank & Avatar -->
+              <div class="flex flex-col items-center gap-1 flex-shrink-0">
+                <div class="w-10 h-10 rounded-full bg-blue-800 text-white text-xs font-bold flex items-center justify-center">
+                  {{ getInitials(match) }}
+                </div>
+                <span
+                  class="px-1.5 py-0.5 rounded text-[10px] font-bold border leading-none"
+                  [ngClass]="getRankBadgeClass(match.rank)"
+                >
+                  #{{ match.rank }}
+                </span>
+              </div>
+
+              <!-- Details -->
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold text-slate-900 text-sm">
+                    {{ match.firstName }} {{ match.lastName }}
+                  </span>
+                  <span
+                    class="px-2 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap"
+                    [ngClass]="getScoreBadgeClass(match.finalScore)"
+                  >
+                    {{ match.finalScore | number:'1.0-0' }}% Match
+                  </span>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700">
+                    {{ match.seniorityLevel }}
+                  </span>
+                </div>
+
+                <div class="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+                  <span>{{ match.jobTitle }}</span>
+                  <span *ngIf="match.department">· {{ match.department }}</span>
+                  <span>· {{ match.email }}</span>
+                </div>
+
+                <!-- Metrics Row -->
+                <div class="flex items-center gap-3 flex-wrap text-xs pt-0.5">
+                  <span class="text-slate-600">
+                    Available:
+                    <strong class="text-slate-900">{{ match.availableCapacityPercentage }}%</strong>
+                  </span>
+                  <span class="text-slate-600">
+                    Skills:
+                    <strong class="text-slate-900">{{ match.matchedSkillsCount }}/{{ match.requiredSkillsCount }}</strong>
+                  </span>
+                  <span *ngIf="match.benchDays > 0" class="text-slate-600">
+                    Bench: <strong class="text-slate-900">{{ match.benchDays }}d</strong>
+                  </span>
+                </div>
+
+                <!-- Matched Skill Chips -->
+                <div *ngIf="match.matchedSkills && match.matchedSkills.length > 0" class="flex flex-wrap gap-1 pt-0.5">
+                  <span
+                    *ngFor="let skill of match.matchedSkills"
+                    class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  >
+                    {{ skill }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Allocation % Input + Allocate Button -->
+            <div class="flex items-center gap-2 sm:flex-col sm:items-end flex-shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+              @if (isAllocated(match.userId)) {
+                <span
+                  [attr.data-allocated-badge]="match.userId"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>Allocated</span>
+                </span>
+              } @else {
+                <div class="flex items-center gap-2">
+                  <div class="relative w-20">
+                    <input
+                      type="number"
+                      min="1"
+                      [max]="match.availableCapacityPercentage"
+                      [ngModel]="getAllocationPercentage(match.userId)"
+                      (ngModelChange)="setAllocationPercentage(match.userId, $event)"
+                      [disabled]="allocatingUserId() !== null"
+                      [attr.aria-label]="'Allocation percentage for ' + match.firstName + ' ' + match.lastName"
+                      class="w-full pl-2.5 pr-6 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                    <span class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none">%</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    (click)="onAllocate(match)"
+                    [disabled]="allocatingUserId() !== null"
+                    [attr.data-allocate-btn]="match.userId"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-800 hover:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 disabled:opacity-60 disabled:cursor-not-allowed transition whitespace-nowrap shadow-sm"
+                  >
+                    <svg
+                      *ngIf="allocatingUserId() === match.userId"
+                      class="animate-spin h-3.5 w-3.5 text-white"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                    >
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>{{ allocatingUserId() === match.userId ? 'Allocating...' : 'Allocate' }}</span>
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <span class="text-xs text-slate-500">
+          {{ matches().length }} recommended engineer{{ matches().length === 1 ? '' : 's' }}
+        </span>
+        <button
+          type="button"
+          (click)="onClose()"
+          [disabled]="allocatingUserId() !== null"
+          class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 transition"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

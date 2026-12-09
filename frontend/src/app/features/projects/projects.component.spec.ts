@@ -3,6 +3,7 @@ import { By } from '@angular/platform-browser';
 import { of, throwError } from 'rxjs';
 import { ProjectsComponent } from './projects.component';
 import { ProjectService } from '../../core/services/project.service';
+import { AllocationService } from '../../core/services/allocation.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { Project, ProjectPosition } from '../../core/models/project.model';
 
@@ -38,14 +39,17 @@ describe('ProjectsComponent', () => {
   ];
 
   beforeEach(async () => {
-    projectServiceSpy = jasmine.createSpyObj('ProjectService', ['getProjects', 'createProject', 'addPosition']);
+    projectServiceSpy = jasmine.createSpyObj('ProjectService', ['getProjects', 'createProject', 'addPosition', 'getPositionMatches']);
+    const allocationServiceSpy = jasmine.createSpyObj('AllocationService', ['createAllocation', 'getMyAllocations']);
     notifySpy = jasmine.createSpyObj('NotificationService', ['success', 'error', 'warning', 'info', 'dismiss']);
     projectServiceSpy.getProjects.and.returnValue(of(initialProjects));
+    projectServiceSpy.getPositionMatches.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
       imports: [ProjectsComponent],
       providers: [
         { provide: ProjectService, useValue: projectServiceSpy },
+        { provide: AllocationService, useValue: allocationServiceSpy },
         { provide: NotificationService, useValue: notifySpy }
       ]
     }).compileComponents();
@@ -177,5 +181,23 @@ describe('ProjectsComponent', () => {
     const updated = component.projects().find((p) => p.id === 1);
     expect(updated?.positions.length).toBe(2);
     expect(notifySpy.success).toHaveBeenCalled();
+  });
+
+  it('should render a Find Team button next to open positions and open the Smart Match modal', () => {
+    const findTeamBtn = fixture.debugElement.query(By.css('[data-find-team-btn="101"]'));
+    expect(findTeamBtn).toBeTruthy();
+
+    findTeamBtn.nativeElement.click();
+    fixture.detectChanges();
+
+    expect(component.smartMatchTarget()).toEqual({
+      project: initialProjects[0],
+      position: initialProjects[0].positions[0]
+    });
+    expect(projectServiceSpy.getPositionMatches).toHaveBeenCalledWith(101);
+
+    component.closeSmartMatchModal();
+    fixture.detectChanges();
+    expect(component.smartMatchTarget()).toBeNull();
   });
 });

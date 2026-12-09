@@ -48,4 +48,36 @@ describe('AllocationService', () => {
     expect(req.request.method).toBe('GET');
     req.flush(mockAllocations);
   });
+
+  it('should create an allocation via POST /api/allocations', () => {
+    const payload = {
+      employeeId: 3,
+      positionId: 101,
+      allocationPercentage: 50,
+      startDate: '2026-12-09',
+      endDate: '2026-12-31'
+    };
+
+    service.createAllocation(payload).subscribe((response) => {
+      expect(response.id).toBe(99);
+      expect(response.remainingCapacityPercentage).toBe(40);
+    });
+
+    const req = httpMock.expectOne('/api/allocations');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(payload);
+    req.flush({
+      id: 99,
+      employeeId: 3,
+      employeeName: 'Radu Ionescu',
+      positionId: 101,
+      positionTitle: 'Backend Developer',
+      projectId: 1,
+      projectName: 'StaffForge Core',
+      allocationPercentage: 50,
+      remainingCapacityPercentage: 40,
+      startDate: '2026-12-09',
+      endDate: '2026-12-31'
+    });
+  });
 });

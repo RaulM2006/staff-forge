@@ -100,4 +100,37 @@ describe('ProjectService', () => {
     expect(req.request.body).toEqual(payload);
     req.flush(createdPosition);
   });
+
+  it('should fetch ranked matches for a position via GET /api/projects/positions/:id/matches', () => {
+    service.getPositionMatches(42).subscribe((matches) => {
+      expect(matches.length).toBe(1);
+      expect(matches[0].userId).toBe(7);
+      expect(matches[0].finalScore).toBe(92.5);
+    });
+
+    const req = httpMock.expectOne('/api/projects/positions/42/matches');
+    expect(req.request.method).toBe('GET');
+    req.flush([
+      {
+        rank: 1,
+        userId: 7,
+        profileId: 17,
+        firstName: 'Radu',
+        lastName: 'Ionescu',
+        email: 'radu@staffforge.com',
+        jobTitle: 'Backend Developer',
+        department: 'Engineering',
+        seniorityLevel: 'SENIOR',
+        availableCapacityPercentage: 90,
+        matchedSkillsCount: 2,
+        requiredSkillsCount: 2,
+        matchedSkills: ['Java', 'SQL'],
+        benchDays: 10,
+        skillMatchScore: 100,
+        experienceProximityScore: 100,
+        benchTimeScore: 62.5,
+        finalScore: 92.5
+      }
+    ]);
+  });
 });

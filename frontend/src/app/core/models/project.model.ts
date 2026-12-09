@@ -34,3 +34,24 @@ export interface CreateProjectPositionRequest {
   description?: string | null;
   seniorityLevel: SeniorityLevel;
 }
+
+export interface EngineerMatch {
+  rank: number;
+  userId: number;
+  profileId: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  jobTitle: string;
+  department: string | null;
+  seniorityLevel: SeniorityLevel;
+  availableCapacityPercentage: number;
+  matchedSkillsCount: number;
+  requiredSkillsCount: number;
+  matchedSkills: string[];
+  benchDays: number;
+  skillMatchScore: number;
+  experienceProximityScore: number;
+  benchTimeScore: number;
+  finalScore: number;
+}

@@ -18,9 +18,11 @@ import {
   CreateProjectPositionRequest,
   CreateProjectRequest,
   Project,
+  ProjectPosition,
   ProjectStatus,
   SeniorityLevel
 } from '../../core/models/project.model';
+import { SmartMatchModalComponent } from './smart-match-modal/smart-match-modal.component';
 
 export type ProjectStatusFilter = ProjectStatus | 'ALL';
 
@@ -36,7 +38,7 @@ function dateRangeValidator(control: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-projects',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, DatePipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, DatePipe, SmartMatchModalComponent],
   templateUrl: './projects.component.html',
   styleUrl: './projects.component.scss'
 })
@@ -60,6 +62,9 @@ export class ProjectsComponent implements OnInit {
   readonly selectedProjectForRole = signal<Project | null>(null);
   readonly isAddingRole = signal(false);
   readonly roleModalErrorMessage = signal<string | null>(null);
+
+  // Smart Match Modal State
+  readonly smartMatchTarget = signal<{ project: Project; position: ProjectPosition } | null>(null);
 
   readonly statusOptions: { value: ProjectStatus; label: string }[] = [
     { value: 'ACTIVE', label: 'Active' },
@@ -341,6 +346,16 @@ export class ProjectsComponent implements OnInit {
         );
       }
     });
+  }
+
+  // ── Smart Match Modal ────────────────────────────────────────────────────
+
+  openSmartMatchModal(project: Project, position: ProjectPosition): void {
+    this.smartMatchTarget.set({ project, position });
+  }
+
+  closeSmartMatchModal(): void {
+    this.smartMatchTarget.set(null);
   }
 
   // ── Display Helpers ──────────────────────────────────────────────────────
