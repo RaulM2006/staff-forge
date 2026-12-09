@@ -1,7 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { MyAllocation } from '../models/allocation.model';
+import {
+  AllocationResponse,
+  CreateAllocationRequest,
+  MyAllocation
+} from '../models/allocation.model';
 
 @Injectable({
   providedIn: 'root'
@@ -12,5 +16,9 @@ export class AllocationService {
 
   getMyAllocations(): Observable<MyAllocation[]> {
     return this.http.get<MyAllocation[]>(`${this.baseUrl}/me`);
+  }
+
+  createAllocation(payload: CreateAllocationRequest): Observable<AllocationResponse> {
+    return this.http.post<AllocationResponse>(this.baseUrl, payload);
   }
 }

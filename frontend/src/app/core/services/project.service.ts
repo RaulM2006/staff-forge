@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   CreateProjectPositionRequest,
   CreateProjectRequest,
+  EngineerMatch,
   Project,
   ProjectPosition
 } from '../models/project.model';
@@ -25,5 +26,9 @@ export class ProjectService {
 
   addPosition(projectId: number, payload: CreateProjectPositionRequest): Observable<ProjectPosition> {
     return this.http.post<ProjectPosition>(`${this.baseUrl}/${projectId}/positions`, payload);
+  }
+
+  getPositionMatches(positionId: number): Observable<EngineerMatch[]> {
+    return this.http.get<EngineerMatch[]>(`${this.baseUrl}/positions/${positionId}/matches`);
   }
 }

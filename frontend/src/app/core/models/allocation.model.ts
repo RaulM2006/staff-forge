@@ -16,3 +16,26 @@ export interface MyAllocation {
   endDate: string | null;
   createdAt?: string;
 }
+
+export interface CreateAllocationRequest {
+  employeeId: number;
+  positionId: number;
+  allocationPercentage: number;
+  startDate?: string | null;
+  endDate?: string | null;
+}
+
+export interface AllocationResponse {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  positionId: number;
+  positionTitle: string;
+  projectId: number | null;
+  projectName: string | null;
+  allocationPercentage: number;
+  remainingCapacityPercentage: number;
+  startDate: string;
+  endDate: string | null;
+  createdAt?: string;
+}
