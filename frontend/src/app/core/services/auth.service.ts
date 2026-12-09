@@ -1,12 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
-import { catchError, tap } from 'rxjs/operators';
+import { catchError, map, tap } from 'rxjs/operators';
 import { Role, User } from '../models/user.model';
 
 export interface LoginRequest {
   email: string;
   password: string;
+  totpCode?: string;
 }
 
 export interface RegisterRequest extends LoginRequest {
@@ -23,12 +24,18 @@ export interface AuthUserPayload {
   role?: Role | string;
   roles?: string[];
   enabled?: boolean;
+  totpEnabled?: boolean;
 }
 
 export interface AuthResponse {
   token: string;
   type?: string;
   user: AuthUserPayload;
+}
+
+export interface TotpSetupResponse {
+  secret: string;
+  qrCodeUri: string;
 }
 
 const TOKEN_STORAGE_KEY = 'staffforge_access_token';
@@ -108,6 +115,50 @@ export class AuthService {
     );
   }
 
+  /** Fetches the currently authenticated user from the server and syncs local auth state. */
+  fetchCurrentUser(): Observable<User> {
+    if (!this.http) {
+      throw new Error('HttpClient is not available. Make sure provideHttpClient() is configured.');
+    }
+
+    return this.http.get<AuthUserPayload>('/api/auth/me').pipe(
+      map((payload) => this.mapUser(payload)),
+      tap((user) => {
+        this.userSignal.set(user);
+        this.persistUser(user);
+      })
+    );
+  }
+
+  /** Initiates TOTP 2FA setup for Admin / Project Manager accounts and returns the secret & otpauth URI. */
+  setupTotp(): Observable<TotpSetupResponse> {
+    if (!this.http) {
+      throw new Error('HttpClient is not available. Make sure provideHttpClient() is configured.');
+    }
+
+    return this.http.post<TotpSetupResponse>('/api/auth/totp/setup', {});
+  }
+
+  /** Confirms TOTP 2FA setup with a 6-digit authenticator code and enables 2FA on the account. */
+  confirmTotp(code: string): Observable<User> {
+    if (!this.http) {
+      throw new Error('HttpClient is not available. Make sure provideHttpClient() is configured.');
+    }
+
+    return this.http.post<AuthUserPayload>('/api/auth/totp/confirm', { code }).pipe(
+      map((payload) => this.mapUser(payload)),
+      tap((user) => {
+        this.userSignal.set(user);
+        this.persistUser(user);
+      })
+    );
+  }
+
+  /** Returns true for roles that support/require 2FA setup (ADMIN and PROJECT_MANAGER). */
+  canConfigureTotp(role: Role | null | undefined = this.currentUser()?.role): boolean {
+    return role === Role.ADMIN || role === Role.PROJECT_MANAGER;
+  }
+
   /**
    * Switches the mock user's role and identity — useful for testing the role-based UI.
    */
@@ -177,7 +228,8 @@ export class AuthService {
         email: parsed.email,
         firstName: parsed.firstName ?? '',
         lastName: parsed.lastName ?? '',
-        role: normalizeRole(parsed.role)
+        role: normalizeRole(parsed.role),
+        totpEnabled: Boolean(parsed.totpEnabled)
       };
     } catch {
       window.localStorage.removeItem(USER_STORAGE_KEY);
@@ -193,7 +245,8 @@ export class AuthService {
       email: payload.email,
       firstName: payload.firstName,
       lastName: payload.lastName,
-      role
+      role,
+      totpEnabled: Boolean(payload.totpEnabled)
     };
   }
 }

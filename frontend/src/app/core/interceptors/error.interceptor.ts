@@ -55,6 +55,12 @@ export class ErrorInterceptor implements HttpInterceptor {
     const status = error.status;
 
     if (status === 401) {
+      // An invalid 6-digit code during 2FA confirmation returns 401 with INVALID_TOTP_CODE;
+      // do not log the user out — let the 2FA setup screen display an inline error.
+      if (error.error?.code === 'INVALID_TOTP_CODE' && req.url.includes('/api/auth/totp/confirm')) {
+        return;
+      }
+
       this.authService.logout();
       this.notify.warning(defaultMessageForStatus(401));
       const returnUrl = this.router.url && !this.router.url.startsWith('/login') ? this.router.url : undefined;

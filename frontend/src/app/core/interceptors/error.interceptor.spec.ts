@@ -103,6 +103,18 @@ describe('ErrorInterceptor', () => {
     expect(routerSpy.navigate).not.toHaveBeenCalled();
   });
 
+  it('should NOT logout on 401 INVALID_TOTP_CODE from /api/auth/totp/confirm', () => {
+    http.post('/api/auth/totp/confirm', { code: '000000' }).subscribe({ error: () => undefined });
+    httpMock.expectOne('/api/auth/totp/confirm').flush(
+      { code: 'INVALID_TOTP_CODE', message: 'Invalid TOTP code' },
+      { status: 401, statusText: 'Unauthorized' }
+    );
+
+    expect(authSpy.logout).not.toHaveBeenCalled();
+    expect(notifySpy.warning).not.toHaveBeenCalled();
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
+  });
+
   it('should skip toast when SKIP_ERROR_TOAST context token is set', () => {
     http.get('/api/skills', {
       context: new HttpContext().set(SKIP_ERROR_TOAST, true)

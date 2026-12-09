@@ -295,7 +295,7 @@ describe('ProfileComponent', () => {
       component.onResumeFileSelected(event);
       fixture.detectChanges();
 
-      expect(profileServiceSpy.uploadResume).toHaveBeenCcalledWith(pdfFile);
+      expect(profileServiceSpy.uploadResume).toHaveBeenCalledWith(pdfFile);
       expect(component.hasResume()).toBeTrue();
       expect(notifySpy.success).toHaveBeenCalledWith(
         'Your PDF resume was uploaded successfully.'
