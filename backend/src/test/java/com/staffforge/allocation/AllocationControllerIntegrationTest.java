@@ -29,6 +29,8 @@ import java.time.LocalDate;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -241,5 +243,59 @@ class AllocationControllerIntegrationTest {
     void shouldRejectUnauthenticatedGetMyAllocations() throws Exception {
         mockMvc.perform(get("/api/allocations/me"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("GET /api/allocations should return all allocations for PM")
+    void shouldReturnAllAllocationsForPm() throws Exception {
+        allocationRepository.save(new Allocation(savedPosition, employeeUser, 40, LocalDate.now(), null));
+        String pmToken = jwtUtils.generateToken(pmUser.getEmail(), pmUser.getRole().name());
+
+        mockMvc.perform(get("/api/allocations")
+                        .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + pmToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].employeeName", is("Radu Ionescu")))
+                .andExpect(jsonPath("$[0].projectName", is("StaffForge Platform")))
+                .andExpect(jsonPath("$[0].allocationPercentage", is(40)));
+    }
+
+    @Test
+    @DisplayName("GET /api/allocations should forbid EMPLOYEE role")
+    void shouldRejectEmployeeFromListingAllAllocations() throws Exception {
+        String empToken = jwtUtils.generateToken(employeeUser.getEmail(), employeeUser.getRole().name());
+
+        mockMvc.perform(get("/api/allocations")
+                        .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + empToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("DELETE /api/allocations/{id} should remove allocation and restore employee capacity")
+    void shouldDeleteAllocationAndRestoreCapacity() throws Exception {
+        employeeProfile.setCapacityPercentage(30);
+        employeeProfileRepository.save(employeeProfile);
+        Allocation allocation = allocationRepository.save(
+                new Allocation(savedPosition, employeeUser, 50, LocalDate.now(), null)
+        );
+        String pmToken = jwtUtils.generateToken(pmUser.getEmail(), pmUser.getRole().name());
+
+        mockMvc.perform(delete("/api/allocations/{id}", allocation.getId())
+                        .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + pmToken))
+                .andExpect(status().isNoContent());
+
+        assertFalse(allocationRepository.existsById(allocation.getId()));
+        EmployeeProfile updated = employeeProfileRepository.findByUserId(employeeUser.getId()).orElseThrow();
+        assertEquals(80, updated.getCapacityPercentage());
+    }
+
+    @Test
+    @DisplayName("DELETE /api/allocations/{id} should return 404 when allocation does not exist")
+    void shouldReturn404WhenDeletingMissingAllocation() throws Exception {
+        String pmToken = jwtUtils.generateToken(pmUser.getEmail(), pmUser.getRole().name());
+
+        mockMvc.perform(delete("/api/allocations/{id}", 99999L)
+                        .header(JwtAuthenticationFilter.AUTHORIZATION_HEADER, "Bearer " + pmToken))
+                .andExpect(status().isNotFound());
     }
 }

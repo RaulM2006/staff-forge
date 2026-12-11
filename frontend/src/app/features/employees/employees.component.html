@@ -1,0 +1,469 @@
+<div class="sf-container space-y-6">
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200">
+    <div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Employees</h1>
+        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800">
+          HR &middot; RM &middot; Admin
+        </span>
+      </div>
+      <p class="mt-1 text-sm text-slate-500">
+        Browse the workforce directory, filter by availability or skills, and inspect profiles and resumes.
+      </p>
+    </div>
+
+    <div>
+      <button
+        type="button"
+        id="refresh-employees-button"
+        (click)="loadProfiles()"
+        [disabled]="isLoading()"
+        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 shadow-sm transition disabled:opacity-50"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Error Alert -->
+  @if (errorMessage(); as error) {
+    <div
+      class="p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 flex items-center justify-between gap-4"
+      role="alert"
+    >
+      <div class="flex items-center gap-2 text-sm">
+        <svg class="w-5 h-5 text-red-600 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+        </svg>
+        <span>{{ error }}</span>
+      </div>
+      <button
+        type="button"
+        (click)="loadProfiles()"
+        class="text-sm font-semibold text-red-700 underline hover:text-red-900 shrink-0"
+      >
+        Retry
+      </button>
+    </div>
+  }
+
+  <!-- KPI Cards -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total People</p>
+      <p class="mt-2 text-2xl font-bold text-slate-900" id="total-employees-count">{{ profiles().length }}</p>
+      <p class="mt-1 text-xs text-slate-500">{{ departments().length }} departments</p>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">On Bench (100%)</p>
+      <p class="mt-2 text-2xl font-bold text-emerald-700" id="bench-employees-count">{{ benchCount() }}</p>
+      <p class="mt-1 text-xs text-slate-500">Ready for immediate allocation</p>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Partially Available</p>
+      <p class="mt-2 text-2xl font-bold text-blue-700">{{ partialCount() }}</p>
+      <p class="mt-1 text-xs text-slate-500">With remaining capacity</p>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Resumes Uploaded</p>
+      <p class="mt-2 text-2xl font-bold text-slate-900">{{ resumeCount() }}</p>
+      <p class="mt-1 text-xs text-slate-500">PDF CVs on file</p>
+    </div>
+  </div>
+
+  <!-- Filter & Search Bar -->
+  <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter employees by availability">
+      @for (opt of availabilityOptions; track opt.value) {
+        <button
+          type="button"
+          (click)="availabilityFilter.set(opt.value)"
+          [attr.data-availability-filter]="opt.value"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+          [ngClass]="
+            availabilityFilter() === opt.value
+              ? 'bg-blue-800 text-white shadow-sm'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          "
+        >
+          <span>{{ opt.label }}</span>
+          <span
+            class="px-1.5 py-0.5 rounded-full text-[11px]"
+            [ngClass]="
+              availabilityFilter() === opt.value
+                ? 'bg-blue-700 text-blue-100'
+                : 'bg-white text-slate-500'
+            "
+          >
+            {{ availabilityCounts()[opt.value] }}
+          </span>
+        </button>
+      }
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+      <!-- Search Input -->
+      <div class="relative sm:col-span-2">
+        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </div>
+        <input
+          type="text"
+          id="employee-search-input"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          placeholder="Search by name, email, role, or skill (e.g. Java, Angular)..."
+          class="block w-full pl-9 pr-8 py-2 rounded-lg border border-slate-300 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition"
+        />
+        @if (searchQuery()) {
+          <button
+            type="button"
+            (click)="searchQuery.set('')"
+            class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600"
+            aria-label="Clear search"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        }
+      </div>
+
+      <!-- Department Select -->
+      <div>
+        <select
+          id="department-filter-select"
+          [ngModel]="departmentFilter()"
+          (ngModelChange)="departmentFilter.set($event)"
+          aria-label="Filter by department"
+          class="block w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+        >
+          <option value="ALL">All Departments</option>
+          @for (dept of departments(); track dept) {
+            <option [value]="dept">{{ dept }}</option>
+          }
+        </select>
+      </div>
+
+      <!-- Seniority Select -->
+      <div class="flex items-center gap-2">
+        <select
+          id="seniority-filter-select"
+          [ngModel]="seniorityFilter()"
+          (ngModelChange)="seniorityFilter.set($event)"
+          aria-label="Filter by seniority"
+          class="block w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+        >
+          @for (level of seniorityOptions; track level) {
+            <option [value]="level">{{ level === 'ALL' ? 'All Seniorities' : level }}</option>
+          }
+        </select>
+
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            (click)="resetFilters()"
+            class="px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 shrink-0 transition"
+          >
+            Reset
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Directory Table Card -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    @if (isLoading()) {
+      <div class="p-12 text-center text-slate-500" aria-busy="true">
+        <svg class="animate-spin h-8 w-8 text-blue-600 mx-auto mb-3" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <p class="text-sm font-medium">Loading employee directory...</p>
+      </div>
+    } @else if (filteredProfiles().length === 0) {
+      <div class="p-12 text-center" id="employees-empty-state">
+        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </div>
+        <h2 class="text-base font-semibold text-slate-900">
+          {{ profiles().length === 0 ? 'No employees found' : 'No matching employees' }}
+        </h2>
+        <p class="mt-1 text-sm text-slate-500">
+          {{
+            profiles().length === 0
+              ? 'Employee profiles will appear here once added to the platform.'
+              : 'Try clearing or adjusting your search and filter criteria.'
+          }}
+        </p>
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            (click)="resetFilters()"
+            class="mt-4 px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-blue-800 hover:bg-blue-900 transition"
+          >
+            Clear Filters
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm" id="employees-table">
+          <thead>
+            <tr class="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+              <th scope="col" class="py-3.5 px-5">Employee</th>
+              <th scope="col" class="py-3.5 px-4">Role &amp; Department</th>
+              <th scope="col" class="py-3.5 px-4">Skills</th>
+              <th scope="col" class="py-3.5 px-4">Availability</th>
+              <th scope="col" class="py-3.5 px-5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            @for (person of filteredProfiles(); track person.id) {
+              <tr class="hover:bg-slate-50/60 transition-colors" [attr.data-employee-id]="person.userId">
+                <!-- Employee Identity -->
+                <td class="py-4 px-5">
+                  <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-full bg-blue-100 text-blue-800 text-xs font-bold flex items-center justify-center shrink-0">
+                      {{ getInitials(person) }}
+                    </div>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          (click)="openDetailModal(person)"
+                          class="font-semibold text-slate-900 hover:text-blue-800 text-left transition"
+                        >
+                          {{ person.firstName }} {{ person.lastName }}
+                        </button>
+                        @if (person.role !== 'EMPLOYEE') {
+                          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600">
+                            {{ formatRole(person.role) }}
+                          </span>
+                        }
+                      </div>
+                      <p class="text-xs text-slate-500 truncate">{{ person.email }}</p>
+                    </div>
+                  </div>
+                </td>
+
+                <!-- Job Title, Dept, Seniority -->
+                <td class="py-4 px-4 whitespace-nowrap">
+                  <div class="font-medium text-slate-900">{{ person.jobTitle || '—' }}</div>
+                  <div class="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                    <span>{{ person.department || 'Unassigned' }}</span>
+                    @if (person.seniorityLevel) {
+                      <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                        {{ person.seniorityLevel }}
+                      </span>
+                    }
+                  </div>
+                </td>
+
+                <!-- Skills -->
+                <td class="py-4 px-4 max-w-xs">
+                  @if (person.skills.length > 0) {
+                    <div class="flex flex-wrap gap-1.5">
+                      @for (skill of person.skills.slice(0, 3); track skill.id) {
+                        <span
+                          class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border"
+                          [ngClass]="getProficiencyBadgeClass(skill.proficiencyLevel)"
+                          [title]="skill.skillName + ' (' + skill.proficiencyLevel + ', ' + skill.yearsOfExperience + ' yrs)'"
+                        >
+                          {{ skill.skillName }}
+                        </span>
+                      }
+                      @if (person.skills.length > 3) {
+                        <button
+                          type="button"
+                          (click)="openDetailModal(person)"
+                          class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
+                        >
+                          +{{ person.skills.length - 3 }} more
+                        </button>
+                      }
+                    </div>
+                  } @else {
+                    <span class="text-xs text-slate-400 italic">No skills listed</span>
+                  }
+                </td>
+
+                <!-- Availability -->
+                <td class="py-4 px-4 whitespace-nowrap">
+                  <div class="flex items-center gap-2.5 min-w-[140px]">
+                    <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        class="h-full rounded-full transition-all"
+                        [ngClass]="getCapacityBarClass(person.capacityPercentage)"
+                        [style.width.%]="person.capacityPercentage ?? 0"
+                      ></div>
+                    </div>
+                    <span
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border"
+                      [ngClass]="getCapacityBadgeClass(person.capacityPercentage)"
+                    >
+                      {{ person.capacityPercentage ?? 0 }}%
+                    </span>
+                  </div>
+                </td>
+
+                <!-- Actions -->
+                <td class="py-4 px-5 text-right whitespace-nowrap">
+                  <div class="inline-flex items-center justify-end gap-2">
+                    <app-view-resume-button
+                      [userId]="person.userId"
+                      [hasResume]="hasResume(person)"
+                      label="CV"
+                      size="sm"
+                      (resumeError)="onResumeError($event)"
+                    />
+                    <button
+                      type="button"
+                      (click)="openDetailModal(person)"
+                      class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 transition"
+                      [attr.data-view-profile]="person.userId"
+                    >
+                      Profile
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Employee Detail Modal -->
+@if (selectedEmployee(); as employee) {
+  <div
+    class="fixed inset-0 z-50 overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="employee-detail-modal-title"
+  >
+    <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm" (click)="closeDetailModal()"></div>
+
+    <div class="flex min-h-full items-center justify-center p-4">
+      <div
+        class="relative w-full max-w-xl rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+        (click)="$event.stopPropagation()"
+      >
+        <!-- Header -->
+        <div class="px-6 py-5 border-b border-slate-200 flex items-start justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-full bg-blue-800 text-white text-base font-bold flex items-center justify-center shrink-0">
+              {{ getInitials(employee) }}
+            </div>
+            <div>
+              <h2 class="text-lg font-bold text-slate-900" id="employee-detail-modal-title">
+                {{ employee.firstName }} {{ employee.lastName }}
+              </h2>
+              <p class="text-sm text-slate-600">
+                {{ employee.jobTitle || 'Team Member' }}
+                @if (employee.department) {
+                  &middot; {{ employee.department }}
+                }
+              </p>
+              <p class="text-xs text-slate-500">{{ employee.email }}</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            (click)="closeDetailModal()"
+            class="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            aria-label="Close dialog"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+          <div class="grid grid-cols-3 gap-3">
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+              <p class="text-[11px] font-semibold uppercase text-slate-500">Availability</p>
+              <p class="mt-1 text-lg font-bold text-slate-900">{{ employee.capacityPercentage ?? 0 }}%</p>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+              <p class="text-[11px] font-semibold uppercase text-slate-500">Seniority</p>
+              <p class="mt-1 text-lg font-bold text-slate-900">{{ employee.seniorityLevel || '—' }}</p>
+            </div>
+            <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+              <p class="text-[11px] font-semibold uppercase text-slate-500">Platform Role</p>
+              <p class="mt-1 text-sm font-bold text-slate-900 truncate">{{ formatRole(employee.role) }}</p>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Bio</h3>
+            <p class="text-sm text-slate-700 leading-relaxed">
+              {{ employee.bio || 'No biography provided.' }}
+            </p>
+          </div>
+
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Skills ({{ employee.skills.length }})
+            </h3>
+            @if (employee.skills.length === 0) {
+              <p class="text-sm text-slate-500 italic">No skills associated with this profile.</p>
+            } @else {
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                @for (skill of employee.skills; track skill.id) {
+                  <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/70">
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold text-slate-900 truncate">{{ skill.skillName }}</p>
+                      <p class="text-xs text-slate-500">{{ skill.yearsOfExperience }} yr{{ skill.yearsOfExperience === 1 ? '' : 's' }} exp</p>
+                    </div>
+                    <span
+                      class="px-2 py-0.5 rounded text-[11px] font-semibold border shrink-0"
+                      [ngClass]="getProficiencyBadgeClass(skill.proficiencyLevel)"
+                    >
+                      {{ skill.proficiencyLevel }}
+                    </span>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+          <app-view-resume-button
+            [userId]="employee.userId"
+            [hasResume]="hasResume(employee)"
+            label="View PDF Resume"
+            size="md"
+            (resumeError)="onResumeError($event)"
+          />
+          <button
+            type="button"
+            (click)="closeDetailModal()"
+            class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

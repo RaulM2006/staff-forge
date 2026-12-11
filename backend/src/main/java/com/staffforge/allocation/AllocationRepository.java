@@ -26,6 +26,17 @@ public interface AllocationRepository extends JpaRepository<Allocation, Long> {
             """)
     List<Allocation> findByUserIdWithProjectAndManager(@Param("userId") Long userId);
 
+    @Query("""
+            SELECT a FROM Allocation a
+            JOIN FETCH a.user u
+            LEFT JOIN FETCH u.employeeProfile ep
+            JOIN FETCH a.position pos
+            JOIN FETCH pos.project proj
+            LEFT JOIN FETCH proj.projectManager pm
+            ORDER BY a.startDate DESC, a.id DESC
+            """)
+    List<Allocation> findAllWithDetails();
+
     List<Allocation> findByUser(User user);
 
     List<Allocation> findByPositionProjectId(Long projectId);

@@ -27,6 +27,8 @@ import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/profiles")
 public class ProfileController {
@@ -35,6 +37,16 @@ public class ProfileController {
 
     public ProfileController(ProfileService profileService) {
         this.profileService = profileService;
+    }
+
+    /**
+     * GET /api/profiles
+     * Returns all enabled employee profiles (details + skills) for directory, staffing, and skills matrix views.
+     */
+    @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR', 'RESOURCE_MANAGER', 'PROJECT_MANAGER')")
+    public ResponseEntity<List<ProfileResponseDto>> getAllProfiles() {
+        return ResponseEntity.ok(profileService.getAllProfiles());
     }
 
     /**

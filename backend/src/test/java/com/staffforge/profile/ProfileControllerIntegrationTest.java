@@ -103,6 +103,37 @@ class ProfileControllerIntegrationTest {
     }
 
     @Nested
+    @DisplayName("GET /api/profiles Tests")
+    class GetAllProfilesEndpointTests {
+
+        @Test
+        @WithMockUser(username = "hr@staffforge.dev", roles = "HR")
+        @DisplayName("Should return 200 and enabled profiles for privileged roles")
+        void shouldReturnAllEnabledProfilesForHr() throws Exception {
+            mockMvc.perform(get("/api/profiles"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$", hasSize(1)))
+                    .andExpect(jsonPath("$[0].email", is("profile.test@staffforge.dev")))
+                    .andExpect(jsonPath("$[0].jobTitle", is("Backend Engineer")));
+        }
+
+        @Test
+        @WithMockUser(username = "profile.test@staffforge.dev", roles = "EMPLOYEE")
+        @DisplayName("Should return 403 Forbidden for EMPLOYEE role")
+        void shouldRejectEmployeeListingProfiles() throws Exception {
+            mockMvc.perform(get("/api/profiles"))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Should return 401 Unauthorized when unauthenticated")
+        void shouldRejectUnauthenticatedListProfiles() throws Exception {
+            mockMvc.perform(get("/api/profiles"))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Nested
     @DisplayName("GET /api/profiles/me Tests")
     class GetMyProfileEndpointTests {
 

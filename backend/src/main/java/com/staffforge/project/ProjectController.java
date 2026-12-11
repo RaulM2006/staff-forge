@@ -38,7 +38,7 @@ public class ProjectController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN','PROJECT_MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN','PROJECT_MANAGER','RESOURCE_MANAGER')")
     public ResponseEntity<List<ProjectResponseDto>> getAllProjects() {
         return ResponseEntity.ok(projectService.getAllProjects());
     }

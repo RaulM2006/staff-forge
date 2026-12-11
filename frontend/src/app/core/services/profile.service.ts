@@ -10,6 +10,10 @@ export class ProfileService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = '/api/profiles';
 
+  getAllProfiles(): Observable<Profile[]> {
+    return this.http.get<Profile[]>(this.baseUrl);
+  }
+
   getMyProfile(): Observable<Profile> {
     return this.http.get<Profile>(`${this.baseUrl}/me`);
   }

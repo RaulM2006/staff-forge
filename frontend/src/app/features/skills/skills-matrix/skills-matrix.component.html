@@ -1,0 +1,500 @@
+<div class="sf-container space-y-6">
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200">
+    <div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Skills Matrix</h1>
+        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800">
+          HR &middot; PM &middot; RM &middot; Admin
+        </span>
+      </div>
+      <p class="mt-1 text-sm text-slate-500">
+        Explore workforce competencies, compare proficiency levels, and spot skill coverage gaps.
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2.5 flex-wrap">
+      <!-- View Mode Toggle -->
+      <div class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 shadow-sm" role="group" aria-label="View mode">
+        <button
+          type="button"
+          id="view-mode-matrix"
+          (click)="viewMode.set('MATRIX')"
+          class="px-3 py-1.5 rounded-md text-xs font-semibold transition"
+          [ngClass]="
+            viewMode() === 'MATRIX'
+              ? 'bg-blue-800 text-white'
+              : 'text-slate-600 hover:text-slate-900'
+          "
+        >
+          Matrix Grid
+        </button>
+        <button
+          type="button"
+          id="view-mode-coverage"
+          (click)="viewMode.set('COVERAGE')"
+          class="px-3 py-1.5 rounded-md text-xs font-semibold transition"
+          [ngClass]="
+            viewMode() === 'COVERAGE'
+              ? 'bg-blue-800 text-white'
+              : 'text-slate-600 hover:text-slate-900'
+          "
+        >
+          Coverage &amp; Gaps
+        </button>
+      </div>
+
+      <button
+        type="button"
+        id="refresh-matrix-button"
+        (click)="loadMatrix()"
+        [disabled]="isLoading()"
+        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 shadow-sm transition disabled:opacity-50"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Error Alert -->
+  @if (errorMessage(); as error) {
+    <div
+      class="p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 flex items-center justify-between gap-4"
+      role="alert"
+    >
+      <div class="flex items-center gap-2 text-sm">
+        <svg class="w-5 h-5 text-red-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+        </svg>
+        <span>{{ error }}</span>
+      </div>
+      <button
+        type="button"
+        (click)="loadMatrix()"
+        class="text-sm font-semibold text-red-700 underline hover:text-red-900 shrink-0"
+      >
+        Retry
+      </button>
+    </div>
+  }
+
+  <!-- KPI Cards -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Catalog Skills</p>
+      <p class="mt-2 text-2xl font-bold text-slate-900" id="matrix-skills-count">{{ skills().length }}</p>
+      <p class="mt-1 text-xs text-slate-500">{{ coveredSkillsCount() }} covered by team</p>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Avg Skills / Person</p>
+      <p class="mt-2 text-2xl font-bold text-blue-700">{{ avgSkillsPerEngineer() }}</p>
+      <p class="mt-1 text-xs text-slate-500">Across {{ profiles().length }} profiles</p>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Expert Competencies</p>
+      <p class="mt-2 text-2xl font-bold text-emerald-700">{{ expertCompetenciesCount() }}</p>
+      <p class="mt-1 text-xs text-slate-500">Verified expert-level entries</p>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Low-Coverage Skills</p>
+      <p class="mt-2 text-2xl font-bold text-amber-600">{{ lowCoverageSkillsCount() }}</p>
+      <p class="mt-1 text-xs text-slate-500">Skills with &le; 1 engineer</p>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by skill category">
+        <button
+          type="button"
+          (click)="categoryFilter.set('ALL')"
+          data-category-filter="ALL"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+          [ngClass]="
+            categoryFilter() === 'ALL'
+              ? 'bg-blue-800 text-white shadow-sm'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          "
+        >
+          All Categories
+        </button>
+        @for (cat of categories(); track cat) {
+          <button
+            type="button"
+            (click)="categoryFilter.set(cat)"
+            [attr.data-category-filter]="cat"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+            [ngClass]="
+              categoryFilter() === cat
+                ? 'bg-blue-800 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            "
+          >
+            {{ cat }}
+          </button>
+        }
+      </div>
+
+      @if (hasActiveFilters()) {
+        <button
+          type="button"
+          (click)="resetFilters()"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition"
+        >
+          Reset Filters
+        </button>
+      }
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+      <div class="relative">
+        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </div>
+        <input
+          type="text"
+          id="matrix-search-input"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          placeholder="Search engineer or skill..."
+          class="block w-full pl-9 pr-8 py-2 rounded-lg border border-slate-300 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+        />
+      </div>
+
+      <div>
+        <select
+          id="matrix-department-filter"
+          [ngModel]="departmentFilter()"
+          (ngModelChange)="departmentFilter.set($event)"
+          aria-label="Filter by department"
+          class="block w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+        >
+          <option value="ALL">All Departments</option>
+          @for (dept of departments(); track dept) {
+            <option [value]="dept">{{ dept }}</option>
+          }
+        </select>
+      </div>
+
+      <div>
+        <select
+          id="matrix-proficiency-filter"
+          [ngModel]="minProficiency()"
+          (ngModelChange)="minProficiency.set($event)"
+          aria-label="Filter by minimum proficiency"
+          class="block w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+        >
+          @for (opt of proficiencyOptions; track opt.value) {
+            <option [value]="opt.value">{{ opt.label }}</option>
+          }
+        </select>
+      </div>
+
+      <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+        <input
+          type="checkbox"
+          id="matrix-available-only"
+          [ngModel]="onlyAvailable()"
+          (ngModelChange)="onlyAvailable.set($event)"
+          class="rounded border-slate-300 text-blue-800 focus:ring-blue-600"
+        />
+        <span>Available &ge;50% only</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  @if (isLoading()) {
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-12 text-center text-slate-500" aria-busy="true">
+      <svg class="animate-spin h-8 w-8 text-blue-600 mx-auto mb-3" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+      </svg>
+      <p class="text-sm font-medium">Loading skills matrix...</p>
+    </div>
+  } @else if (viewMode() === 'MATRIX') {
+    <!-- Proficiency Legend -->
+    <div class="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-slate-600">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="font-semibold text-slate-700">Proficiency Legend:</span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded border font-bold bg-emerald-100 text-emerald-800 border-emerald-300">E</span>
+          Expert
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded border font-bold bg-blue-100 text-blue-800 border-blue-300">A</span>
+          Advanced
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded border font-bold bg-teal-100 text-teal-800 border-teal-300">I</span>
+          Intermediate
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded border font-bold bg-amber-100 text-amber-800 border-amber-300">B</span>
+          Beginner
+        </span>
+      </div>
+      <span class="text-slate-500">
+        Showing {{ filteredProfiles().length }} engineer{{ filteredProfiles().length === 1 ? '' : 's' }}
+        &times; {{ filteredSkills().length }} skill{{ filteredSkills().length === 1 ? '' : 's' }}
+      </span>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      @if (filteredProfiles().length === 0 || filteredSkills().length === 0) {
+        <div class="p-12 text-center" id="matrix-empty-state">
+          <p class="text-base font-semibold text-slate-900">No matching matrix entries</p>
+          <p class="mt-1 text-sm text-slate-500">Try clearing or adjusting your filters to view engineers and skills.</p>
+        </div>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs" id="skills-matrix-table">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200">
+                <th
+                  scope="col"
+                  class="sticky left-0 z-10 bg-slate-50 py-3 px-4 font-semibold text-slate-700 uppercase tracking-wider min-w-[220px] border-r border-slate-200"
+                >
+                  Engineer
+                </th>
+                @for (skill of filteredSkills(); track skill.id) {
+                  <th
+                    scope="col"
+                    class="py-3 px-2.5 text-center font-semibold text-slate-700 min-w-[92px] border-r border-slate-100 last:border-r-0"
+                    [title]="skill.name + (skill.category ? ' (' + skill.category + ')' : '')"
+                  >
+                    <div class="truncate max-w-[96px] mx-auto">{{ skill.name }}</div>
+                    @if (skill.category) {
+                      <div class="text-[10px] font-normal text-slate-400 truncate">{{ skill.category }}</div>
+                    }
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              @for (person of filteredProfiles(); track person.id) {
+                <tr class="hover:bg-slate-50/70 transition-colors">
+                  <td class="sticky left-0 z-10 bg-white py-2.5 px-4 border-r border-slate-200">
+                    <div class="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        (click)="openEmployeeModal(person)"
+                        class="text-left min-w-0 group"
+                      >
+                        <div class="font-semibold text-slate-900 group-hover:text-blue-800 truncate">
+                          {{ person.firstName }} {{ person.lastName }}
+                        </div>
+                        <div class="text-[11px] text-slate-500 truncate">
+                          {{ person.jobTitle || 'Engineer' }}
+                        </div>
+                      </button>
+                      <span
+                        class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0"
+                        [ngClass]="
+                          (person.capacityPercentage ?? 0) >= 50
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-600'
+                        "
+                      >
+                        {{ person.capacityPercentage ?? 0 }}%
+                      </span>
+                    </div>
+                  </td>
+
+                  @for (skill of filteredSkills(); track skill.id) {
+                    <td class="py-2 px-2 text-center border-r border-slate-100 last:border-r-0">
+                      @if (getCellSkill(person.id, skill.id); as es) {
+                        <span
+                          class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded border font-bold"
+                          [ngClass]="getProficiencyCellClass(es.proficiencyLevel)"
+                          [title]="person.firstName + ' — ' + skill.name + ': ' + es.proficiencyLevel + ' (' + es.yearsOfExperience + ' yrs)'"
+                        >
+                          <span>{{ getProficiencyShort(es.proficiencyLevel) }}</span>
+                          <span class="font-normal opacity-75 text-[10px]">{{ es.yearsOfExperience }}y</span>
+                        </span>
+                      } @else {
+                        <span class="text-slate-300">&mdash;</span>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  } @else {
+    <!-- Coverage & Gaps View -->
+    @if (coverageList().length === 0) {
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-12 text-center">
+        <p class="text-base font-semibold text-slate-900">No skills match your filters</p>
+        <p class="mt-1 text-sm text-slate-500">Adjust your category or search filter to inspect coverage.</p>
+      </div>
+    } @else {
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="skills-coverage-grid">
+        @for (item of coverageList(); track item.skill.id) {
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-sm font-bold text-slate-900">{{ item.skill.name }}</h2>
+                  <p class="text-xs text-slate-500">{{ item.skill.category || 'Uncategorized' }}</p>
+                </div>
+                <span
+                  class="px-2 py-0.5 rounded-full text-xs font-semibold border shrink-0"
+                  [ngClass]="
+                    item.totalEngineers <= 1
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-blue-50 text-blue-800 border-blue-200'
+                  "
+                >
+                  {{ item.totalEngineers }} engineer{{ item.totalEngineers === 1 ? '' : 's' }}
+                </span>
+              </div>
+
+              <!-- Proficiency Breakdown Badges -->
+              <div class="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+                @if (item.counts.EXPERT > 0) {
+                  <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-semibold">
+                    {{ item.counts.EXPERT }} Expert
+                  </span>
+                }
+                @if (item.counts.ADVANCED > 0) {
+                  <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-800 font-semibold">
+                    {{ item.counts.ADVANCED }} Advanced
+                  </span>
+                }
+                @if (item.counts.INTERMEDIATE > 0) {
+                  <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 font-semibold">
+                    {{ item.counts.INTERMEDIATE }} Intermediate
+                  </span>
+                }
+                @if (item.counts.BEGINNER > 0) {
+                  <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">
+                    {{ item.counts.BEGINNER }} Beginner
+                  </span>
+                }
+                @if (item.totalEngineers === 0) {
+                  <span class="text-amber-700 font-medium">Skill gap — no matching engineers</span>
+                }
+              </div>
+            </div>
+
+            @if (item.topHolders.length > 0) {
+              <div class="pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5">
+                @for (holder of item.topHolders.slice(0, 4); track holder.profile.id) {
+                  <button
+                    type="button"
+                    (click)="openEmployeeModal(holder.profile)"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-blue-50 text-xs text-slate-700 hover:text-blue-800 transition"
+                  >
+                    <span>{{ holder.profile.firstName }} {{ holder.profile.lastName[0] }}.</span>
+                    <span class="text-[10px] font-bold opacity-70">{{ getProficiencyShort(holder.skill.proficiencyLevel) }}</span>
+                  </button>
+                }
+                @if (item.topHolders.length > 4) {
+                  <span class="text-xs text-slate-400 self-center">+{{ item.topHolders.length - 4 }}</span>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+  }
+</div>
+
+<!-- Employee Skill Detail Modal -->
+@if (selectedEmployee(); as employee) {
+  <div
+    class="fixed inset-0 z-50 overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="matrix-employee-modal-title"
+  >
+    <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm" (click)="closeEmployeeModal()"></div>
+
+    <div class="flex min-h-full items-center justify-center p-4">
+      <div
+        class="relative w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-blue-800 text-white text-sm font-bold flex items-center justify-center shrink-0">
+              {{ getInitials(employee) }}
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-slate-900" id="matrix-employee-modal-title">
+                {{ employee.firstName }} {{ employee.lastName }}
+              </h2>
+              <p class="text-xs text-slate-500">
+                {{ employee.jobTitle || 'Engineer' }} &middot; {{ employee.capacityPercentage ?? 0 }}% free
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            (click)="closeEmployeeModal()"
+            class="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            aria-label="Close dialog"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="p-6 space-y-3 max-h-[70vh] overflow-y-auto">
+          @if (employee.skills.length === 0) {
+            <p class="text-sm text-slate-500 italic">No skills listed for this engineer.</p>
+          } @else {
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              @for (s of employee.skills; track s.id) {
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50/70">
+                  <div>
+                    <p class="text-sm font-semibold text-slate-900">{{ s.skillName }}</p>
+                    <p class="text-xs text-slate-500">{{ s.yearsOfExperience }} yr{{ s.yearsOfExperience === 1 ? '' : 's' }}</p>
+                  </div>
+                  <span
+                    class="px-2 py-0.5 rounded text-[11px] font-bold border"
+                    [ngClass]="getProficiencyCellClass(s.proficiencyLevel)"
+                  >
+                    {{ s.proficiencyLevel }}
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+          <app-view-resume-button
+            [userId]="employee.userId"
+            [hasResume]="hasResume(employee)"
+            label="View PDF Resume"
+            size="md"
+            (resumeError)="onResumeError($event)"
+          />
+          <button
+            type="button"
+            (click)="closeEmployeeModal()"
+            class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

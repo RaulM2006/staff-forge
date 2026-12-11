@@ -1,0 +1,529 @@
+<div class="sf-container space-y-6">
+  <!-- Welcome Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200">
+    <div>
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight" id="dashboard-greeting">
+          Welcome back, {{ currentUser()?.firstName || 'Team Member' }}
+        </h1>
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+          {{ formattedRole() }}
+        </span>
+      </div>
+      <p class="mt-1 text-sm text-slate-500">
+        {{ todayDate | date: 'EEEE, MMMM d, y' }} &middot; Your StaffForge staffing and readiness overview.
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <button
+        type="button"
+        id="refresh-dashboard-button"
+        (click)="loadDashboard()"
+        [disabled]="isLoading()"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 shadow-sm transition disabled:opacity-50"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span>Refresh</span>
+      </button>
+      @if (canViewProjects()) {
+        <a
+          routerLink="/projects"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 shadow-sm transition"
+        >
+          <span>View Projects</span>
+        </a>
+      } @else {
+        <a
+          routerLink="/profile"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 shadow-sm transition"
+        >
+          <span>Manage Profile</span>
+        </a>
+      }
+    </div>
+  </div>
+
+  <!-- Error Alert -->
+  @if (errorMessage(); as error) {
+    <div
+      class="p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between gap-4"
+      role="alert"
+    >
+      <div class="flex items-center gap-2 text-sm">
+        <svg class="w-5 h-5 text-amber-600 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+          <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+        </svg>
+        <span>{{ error }}</span>
+      </div>
+      <button
+        type="button"
+        (click)="loadDashboard()"
+        class="text-sm font-semibold text-amber-800 underline hover:text-amber-950 shrink-0"
+      >
+        Retry
+      </button>
+    </div>
+  }
+
+  <!-- Loading Skeleton -->
+  @if (isLoading()) {
+    <div class="space-y-6" aria-busy="true" aria-live="polite">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        @for (card of [1, 2, 3, 4]; track card) {
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 animate-pulse">
+            <div class="h-3 w-28 rounded bg-slate-200"></div>
+            <div class="mt-3 h-7 w-16 rounded bg-slate-200"></div>
+            <div class="mt-2 h-3 w-36 rounded bg-slate-100"></div>
+          </div>
+        }
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 h-64 animate-pulse">
+          <div class="h-4 w-40 rounded bg-slate-200"></div>
+          <div class="mt-4 space-y-3">
+            <div class="h-10 rounded bg-slate-100"></div>
+            <div class="h-10 rounded bg-slate-100"></div>
+            <div class="h-10 rounded bg-slate-100"></div>
+          </div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 h-64 animate-pulse">
+          <div class="h-4 w-40 rounded bg-slate-200"></div>
+          <div class="mt-4 space-y-3">
+            <div class="h-10 rounded bg-slate-100"></div>
+            <div class="h-10 rounded bg-slate-100"></div>
+            <div class="h-10 rounded bg-slate-100"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  } @else {
+    <!-- Management / Workforce KPI Row -->
+    @if (canViewWorkforce()) {
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="workforce-kpis">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Workforce</p>
+            <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </span>
+          </div>
+          <p class="mt-2 text-2xl font-bold text-slate-900">{{ allProfiles().length }}</p>
+          <p class="mt-1 text-xs text-slate-500">
+            {{ departmentBreakdown().length }} department{{ departmentBreakdown().length === 1 ? '' : 's' }} represented
+          </p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Workforce Load</p>
+            <span class="text-xs font-bold text-blue-700">{{ workforceUtilizationPercent() }}%</span>
+          </div>
+          <div class="mt-3 w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              class="h-full bg-blue-700 rounded-full transition-all duration-300"
+              [style.width.%]="workforceUtilizationPercent()"
+            ></div>
+          </div>
+          <p class="mt-2 text-xs text-slate-500">
+            @if (analyticsSummary(); as summary) {
+              {{ summary.utilization.allocatedEngineers }} of {{ summary.utilization.totalEngineers }} engineers actively staffed
+            } @else {
+              Average committed capacity across team
+            }
+          </p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Bench Availability</p>
+            <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+          </div>
+          <p class="mt-2 text-2xl font-bold text-emerald-700">{{ benchProfiles().length }}</p>
+          <p class="mt-1 text-xs text-slate-500">
+            100% free &middot; {{ partialProfiles().length }} partially available
+          </p>
+        </div>
+
+        @if (canViewProjects()) {
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Projects</p>
+              <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                </svg>
+              </span>
+            </div>
+            <p class="mt-2 text-2xl font-bold text-slate-900">{{ activeProjects().length }}</p>
+            <p class="mt-1 text-xs text-slate-500">
+              {{ openPositionsCount() }} roles &middot; {{ plannedProjectsCount() }} planned
+            </p>
+          </div>
+        } @else {
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Resume Readiness</p>
+              <span class="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </span>
+            </div>
+            <p class="mt-2 text-2xl font-bold text-slate-900">{{ resumeReadyCount() }}</p>
+            <p class="mt-1 text-xs text-slate-500">
+              of {{ allProfiles().length }} profiles have a PDF CV uploaded
+            </p>
+          </div>
+        }
+      </div>
+    } @else {
+      <!-- Employee Personal KPI Row -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="employee-kpis">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Current Allocation</p>
+            <span class="text-xs font-bold text-blue-700">{{ myAllocationPercent() }}%</span>
+          </div>
+          <div class="mt-3 w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              class="h-full rounded-full transition-all duration-300"
+              [ngClass]="myAllocationPercent() > 100 ? 'bg-red-600' : 'bg-blue-700'"
+              [style.width.%]="myAllocationPercent() > 100 ? 100 : myAllocationPercent()"
+            ></div>
+          </div>
+          <p class="mt-2 text-xs text-slate-500">Committed across active projects</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Available Capacity</p>
+          <p class="mt-2 text-2xl font-bold text-emerald-700">{{ myAvailableCapacity() }}%</p>
+          <p class="mt-1 text-xs text-slate-500">Remaining bandwidth for staffing</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Projects</p>
+          <p class="mt-2 text-2xl font-bold text-slate-900">{{ currentMyAllocations().length }}</p>
+          <p class="mt-1 text-xs text-slate-500">{{ myAllocations().length }} total assignment{{ myAllocations().length === 1 ? '' : 's' }}</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Skills &amp; CV</p>
+          <p class="mt-2 text-2xl font-bold text-slate-900">{{ myProfile()?.skills?.length ?? 0 }}</p>
+          <p class="mt-1 text-xs" [ngClass]="myHasResume() ? 'text-emerald-700 font-medium' : 'text-amber-700'">
+            {{ myHasResume() ? 'PDF Resume ready' : 'No PDF resume uploaded yet' }}
+          </p>
+        </div>
+      </div>
+    }
+
+    <!-- Main Two-Column Section -->
+    @if (canViewWorkforce()) {
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Left Panel: Active Projects (Admin/PM/RM) or Department Breakdown (HR) -->
+        @if (canViewProjects()) {
+          <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900">Active Projects</h2>
+                <p class="text-xs text-slate-500">Currently running initiatives and staffing positions.</p>
+              </div>
+              <a
+                [routerLink]="userRole() === 'RESOURCE_MANAGER' ? '/allocations' : '/projects'"
+                class="text-xs font-semibold text-blue-700 hover:text-blue-900"
+              >
+                View all &rarr;
+              </a>
+            </div>
+
+            @if (activeProjects().length === 0) {
+              <div class="p-8 text-center text-sm text-slate-500">No active projects right now.</div>
+            } @else {
+              <div class="divide-y divide-slate-200">
+                @for (project of activeProjects().slice(0, 5); track project.id) {
+                  <div class="px-5 py-3.5 hover:bg-slate-50/70 transition flex items-start justify-between gap-4">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-sm font-semibold text-slate-900 truncate">{{ project.name }}</span>
+                        <span
+                          class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                          [ngClass]="getStatusBadgeClass(project.status)"
+                        >
+                          {{ formatStatus(project.status) }}
+                        </span>
+                      </div>
+                      <p class="mt-1 text-xs text-slate-500">
+                        {{ project.positions.length }} tech role{{ project.positions.length === 1 ? '' : 's' }}
+                        &middot; Ends {{ project.endDate ? (project.endDate | date: 'mediumDate') : 'Ongoing' }}
+                      </p>
+                    </div>
+                    <span class="text-xs font-medium text-slate-500 shrink-0">
+                      {{ project.startDate | date: 'MMM d' }}
+                    </span>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+        } @else {
+          <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900">Department Headcount</h2>
+                <p class="text-xs text-slate-500">Team distribution and available capacity per department.</p>
+              </div>
+              <a routerLink="/employees" class="text-xs font-semibold text-blue-700 hover:text-blue-900">
+                Directory &rarr;
+              </a>
+            </div>
+
+            @if (departmentBreakdown().length === 0) {
+              <div class="p-8 text-center text-sm text-slate-500">No employee profiles available yet.</div>
+            } @else {
+              <div class="p-5 space-y-3.5">
+                @for (dept of departmentBreakdown(); track dept.department) {
+                  <div>
+                    <div class="flex items-center justify-between text-xs mb-1">
+                      <span class="font-semibold text-slate-800">{{ dept.department }}</span>
+                      <span class="text-slate-500">
+                        {{ dept.count }} member{{ dept.count === 1 ? '' : 's' }}
+                        ({{ dept.availableCount }} available &ge;50%)
+                      </span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        class="h-full bg-blue-700 rounded-full"
+                        [style.width.%]="allProfiles().length > 0 ? (dept.count * 100) / allProfiles().length : 0"
+                      ></div>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+        }
+
+        <!-- Right Panel: Top Demanded Skills (PM/Admin) or Available Bench Talent (RM/HR) -->
+        @if (canViewAnalytics() && topDemandedSkills().length > 0) {
+          <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900">Top Demanded Skills</h2>
+                <p class="text-xs text-slate-500">Most relied-upon skills across active projects.</p>
+              </div>
+              <a routerLink="/analytics" class="text-xs font-semibold text-blue-700 hover:text-blue-900">
+                Analytics &rarr;
+              </a>
+            </div>
+
+            <div class="p-5 space-y-4">
+              @for (skill of topDemandedSkills(); track skill.skillId) {
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1.5">
+                    <div class="flex items-center gap-2">
+                      <span class="font-semibold text-slate-800">{{ skill.skillName }}</span>
+                      @if (skill.category) {
+                        <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-600">
+                          {{ skill.category }}
+                        </span>
+                      }
+                    </div>
+                    <span class="font-semibold text-slate-700">
+                      {{ skill.demandCount }} active allocation{{ skill.demandCount === 1 ? '' : 's' }}
+                    </span>
+                  </div>
+                  <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      class="h-full bg-indigo-700 rounded-full"
+                      [style.width.%]="(skill.demandCount * 100) / maxSkillDemand()"
+                    ></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+        } @else {
+          <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900">Bench &amp; Available Talent</h2>
+                <p class="text-xs text-slate-500">Engineers with at least 50% capacity ready for staffing.</p>
+              </div>
+              <a routerLink="/employees" class="text-xs font-semibold text-blue-700 hover:text-blue-900">
+                Browse all &rarr;
+              </a>
+            </div>
+
+            @if (availableTalent().length === 0) {
+              <div class="p-8 text-center text-sm text-slate-500">No engineers with 50%+ capacity available.</div>
+            } @else {
+              <div class="divide-y divide-slate-200">
+                @for (person of availableTalent(); track person.id) {
+                  <div class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <div class="w-9 h-9 rounded-full bg-blue-100 text-blue-800 text-xs font-bold flex items-center justify-center shrink-0">
+                        {{ getInitials(person.firstName, person.lastName) }}
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-sm font-semibold text-slate-900 truncate">
+                          {{ person.firstName }} {{ person.lastName }}
+                        </p>
+                        <p class="text-xs text-slate-500 truncate">
+                          {{ person.jobTitle || 'Engineer' }}
+                          @if (person.skills.length > 0) {
+                            &middot; {{ person.skills[0].skillName }}
+                          }
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border shrink-0"
+                      [ngClass]="getCapacityBadgeClass(person.capacityPercentage)"
+                    >
+                      {{ person.capacityPercentage ?? 0 }}% free
+                    </span>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+        }
+      </div>
+    } @else {
+      <!-- Employee Two-Column Section -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-semibold text-slate-900">My Active Assignments</h2>
+              <p class="text-xs text-slate-500">Current projects you are staffed on.</p>
+            </div>
+            <a routerLink="/my-projects" class="text-xs font-semibold text-blue-700 hover:text-blue-900">
+              All assignments &rarr;
+            </a>
+          </div>
+
+          @if (currentMyAllocations().length === 0) {
+            <div class="p-8 text-center text-sm text-slate-500">
+              You are not currently assigned to any active projects.
+            </div>
+          } @else {
+            <div class="divide-y divide-slate-200">
+              @for (item of currentMyAllocations().slice(0, 5); track item.id) {
+                <div class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition">
+                  <div class="min-w-0">
+                    <p class="text-sm font-semibold text-slate-900 truncate">{{ item.projectName }}</p>
+                    <p class="text-xs text-slate-500">
+                      {{ item.positionTitle }} &middot; PM: {{ item.projectManagerName || 'Unassigned' }}
+                    </p>
+                  </div>
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                    {{ item.allocationPercentage }}%
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-semibold text-slate-900">My Skill Profile</h2>
+              <p class="text-xs text-slate-500">Skills used for project matching and staffing.</p>
+            </div>
+            <a routerLink="/profile" class="text-xs font-semibold text-blue-700 hover:text-blue-900">
+              Edit profile &rarr;
+            </a>
+          </div>
+
+          @if (!myProfile() || myProfile()!.skills.length === 0) {
+            <div class="p-8 text-center">
+              <p class="text-sm text-slate-600">No skills added to your profile yet.</p>
+              <a
+                routerLink="/profile"
+                class="mt-3 inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-800 hover:bg-blue-900 transition"
+              >
+                Add Skills Now
+              </a>
+            </div>
+          } @else {
+            <div class="p-5 flex flex-wrap gap-2">
+              @for (skill of myProfile()!.skills; track skill.id) {
+                <span
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border"
+                  [ngClass]="getProficiencyBadgeClass(skill.proficiencyLevel)"
+                >
+                  <span class="font-semibold">{{ skill.skillName }}</span>
+                  <span class="opacity-75">&middot; {{ skill.proficiencyLevel }}</span>
+                </span>
+              }
+            </div>
+          }
+        </section>
+      </div>
+    }
+
+    <!-- Personal Snapshot Strip (shown for management roles too) -->
+    @if (canViewWorkforce() && (myProfile() || currentMyAllocations().length > 0)) {
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div class="w-11 h-11 rounded-full bg-blue-800 text-white text-sm font-bold flex items-center justify-center shrink-0">
+            {{ getInitials(currentUser()?.firstName, currentUser()?.lastName) }}
+          </div>
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">Your Personal Status</h2>
+            <p class="text-xs text-slate-500">
+              {{ currentMyAllocations().length }} active assignment{{ currentMyAllocations().length === 1 ? '' : 's' }}
+              ({{ myAllocationPercent() }}% allocated)
+              @if (myProfile(); as prof) {
+                &middot; {{ prof.skills.length }} skill{{ prof.skills.length === 1 ? '' : 's' }} on profile
+                &middot; {{ myHasResume() ? 'CV uploaded' : 'No CV uploaded' }}
+              }
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+          <a
+            routerLink="/my-projects"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
+          >
+            My Projects
+          </a>
+          <a
+            routerLink="/profile"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 transition"
+          >
+            My Profile
+          </a>
+        </div>
+      </section>
+    }
+
+    <!-- Quick Navigation Shortcuts -->
+    <section class="space-y-3">
+      <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500">Workspace Shortcuts</h2>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        @for (item of quickShortcuts(); track item.route) {
+          <a
+            [routerLink]="item.route"
+            class="group bg-white rounded-xl border border-slate-200 shadow-sm p-4 hover:border-blue-300 hover:shadow transition flex flex-col gap-2"
+          >
+            <span class="text-sm font-semibold text-slate-900 group-hover:text-blue-800 transition">
+              {{ item.label }}
+            </span>
+            <span class="text-xs text-slate-500">Open {{ item.label.toLowerCase() }} &rarr;</span>
+          </a>
+        }
+      </div>
+    </section>
+  }
+</div>
