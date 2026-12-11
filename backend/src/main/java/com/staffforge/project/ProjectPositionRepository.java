@@ -88,7 +88,17 @@ public interface ProjectPositionRepository extends JpaRepository<ProjectPosition
                     GROUP BY a.user_id
                 ) alloc_stats ON alloc_stats.user_id = u.id
                 WHERE u.enabled = TRUE
-                  AND ep.capacity_percentage > 0
+                  AND ep.capacity_percentage > COALESCE((
+                      SELECT SUM(active_alloc.allocation_percentage)
+                      FROM allocations active_alloc
+                      JOIN project_positions active_pos ON active_pos.id = active_alloc.position_id
+                      JOIN projects active_project ON active_project.id = active_pos.project_id
+                      WHERE active_alloc.user_id = u.id
+                        AND active_project.status = 'ACTIVE'
+                        AND active_alloc.allocation_percentage > 0
+                        AND active_alloc.start_date <= :today
+                        AND (active_alloc.end_date IS NULL OR active_alloc.end_date >= :today)
+                  ), 0)
                   AND NOT EXISTS (
                       SELECT 1 FROM allocations dup
                       WHERE dup.position_id = tp.id AND dup.user_id = u.id
