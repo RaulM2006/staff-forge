@@ -56,6 +56,13 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     group: 'primary'
   },
   {
+    label: 'Analytics',
+    icon: 'insights',
+    route: '/analytics',
+    roles: [Role.ADMIN, Role.PROJECT_MANAGER],
+    group: 'primary'
+  },
+  {
     label: 'Skills Matrix',
     icon: 'psychology',
     route: '/skills',
