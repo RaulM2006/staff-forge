@@ -33,6 +33,7 @@ public class MatchService {
 
         List<Object[]> rows = positionRepository.findRankedEngineerMatches(positionId, today);
         return rows.stream()
+                .filter(this::hasAvailableCapacity)
                 .map(this::mapRow)
                 .toList();
     }
@@ -47,7 +48,7 @@ public class MatchService {
                 (String) row[5],
                 (String) row[6],
                 (String) row[7],
-                SeniorityLevel.valueOf((String) row[8]),
+                parseSeniorityLevel((String) row[8]),
                 ((Number) row[9]).intValue(),
                 ((Number) row[10]).intValue(),
                 ((Number) row[11]).intValue(),
@@ -67,5 +68,23 @@ public class MatchService {
         return Arrays.stream(SKILL_DELIMITER.split(rawMatchedNames))
                 .filter(name -> !name.isBlank())
                 .toList();
+    }
+
+    private boolean hasAvailableCapacity(Object[] row) {
+        if (row == null || row.length <= 9 || !(row[9] instanceof Number capacity)) {
+            return false;
+        }
+        return capacity.intValue() > 0;
+    }
+
+    private SeniorityLevel parseSeniorityLevel(String rawLevel) {
+        if (rawLevel == null || rawLevel.isBlank()) {
+            return null;
+        }
+        try {
+            return SeniorityLevel.valueOf(rawLevel.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 }

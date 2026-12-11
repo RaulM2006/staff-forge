@@ -49,7 +49,7 @@ public interface AllocationRepository extends JpaRepository<Allocation, Long> {
             @Param("userId") Long userId,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate);
-}
+
     @Query("SELECT COUNT(a) > 0 FROM Allocation a WHERE a.position.id = :positionId AND a.user.id = :userId")
     boolean existsByPositionIdAndUserId(@Param("positionId") Long positionId, @Param("userId") Long userId);
 
