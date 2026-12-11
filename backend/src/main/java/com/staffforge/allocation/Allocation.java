@@ -3,6 +3,8 @@ package com.staffforge.allocation;
 import com.staffforge.project.ProjectPosition;
 import com.staffforge.user.User;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -28,6 +30,8 @@ public class Allocation {
     private User user;
 
     @Column(name = "allocation_percentage", nullable = false)
+    @Min(0)
+    @Max(100)
     private Integer allocationPercentage;
 
     @Column(name = "start_date", nullable = false)
@@ -41,7 +45,25 @@ public class Allocation {
 
     @PrePersist
     protected void onCreate() {
+        validateCapacity();
         this.createdAt = LocalDateTime.now();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        validateCapacity();
+    }
+
+    private void validateCapacity() {
+        if (allocationPercentage == null || allocationPercentage < 0 || allocationPercentage > 100) {
+            throw new IllegalArgumentException("Allocation percentage must be between 0 and 100");
+        }
+        if (startDate == null) {
+            throw new IllegalArgumentException("Allocation start date is required");
+        }
+        if (endDate != null && endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException("Allocation end date must not be before start date");
+        }
     }
 
     public Allocation() {}
@@ -50,9 +72,10 @@ public class Allocation {
                       LocalDate startDate, LocalDate endDate) {
         this.position = position;
         this.user = user;
-        this.allocationPercentage = allocationPercentage;
+        setAllocationPercentage(allocationPercentage);
         this.startDate = startDate;
         this.endDate = endDate;
+        validateDates();
     }
 
     public Long getId() { return id; }
@@ -63,12 +86,29 @@ public class Allocation {
     public void setUser(User user) { this.user = user; }
     public Long getUserId() { return user != null ? user.getId() : null; }
     public Integer getAllocationPercentage() { return allocationPercentage; }
-    public void setAllocationPercentage(Integer allocationPercentage) { this.allocationPercentage = allocationPercentage; }
+    public void setAllocationPercentage(Integer allocationPercentage) {
+        if (allocationPercentage == null || allocationPercentage < 0 || allocationPercentage > 100) {
+            throw new IllegalArgumentException("Allocation percentage must be between 0 and 100");
+        }
+        this.allocationPercentage = allocationPercentage;
+    }
     public LocalDate getStartDate() { return startDate; }
-    public void setStartDate(LocalDate startDate) { this.startDate = startDate; }
+    public void setStartDate(LocalDate startDate) {
+        this.startDate = startDate;
+        validateDates();
+    }
     public LocalDate getEndDate() { return endDate; }
-    public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
+    public void setEndDate(LocalDate endDate) {
+        this.endDate = endDate;
+        validateDates();
+    }
     public LocalDateTime getCreatedAt() { return createdAt; }
+
+    private void validateDates() {
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException("Allocation end date must not be before start date");
+        }
+    }
 
     @Override
     public boolean equals(Object o) {
