@@ -27,6 +27,8 @@ import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.io.IOException;
+import java.util.Comparator;
+import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -58,6 +60,21 @@ public class ProfileService {
     public ProfileResponseDto getMyProfile(String email) {
         EmployeeProfile profile = findProfileByEmail(email);
         return ProfileResponseDto.fromEntity(profile);
+    }
+
+    /**
+     * Returns all enabled employee profiles (including their skills), ordered by name.
+     */
+    public List<ProfileResponseDto> getAllProfiles() {
+        return employeeProfileRepository.findAllEnabledWithUserAndSkills().stream()
+                .distinct()
+                .sorted(Comparator
+                        .comparing((EmployeeProfile p) -> p.getUser().getFirstName(),
+                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                        .thenComparing(p -> p.getUser().getLastName(),
+                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .map(ProfileResponseDto::fromEntity)
+                .toList();
     }
 
     /**

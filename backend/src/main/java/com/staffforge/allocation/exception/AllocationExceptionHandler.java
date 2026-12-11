@@ -37,6 +37,11 @@ public class AllocationExceptionHandler {
         return buildError(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
+    @ExceptionHandler(AllocationNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleAllocationNotFound(AllocationNotFoundException ex) {
+        return buildError(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
     @ExceptionHandler(DuplicateAllocationException.class)
     public ResponseEntity<Map<String, Object>> handleDuplicateAllocation(DuplicateAllocationException ex) {
         return buildError(HttpStatus.CONFLICT, ex.getMessage());

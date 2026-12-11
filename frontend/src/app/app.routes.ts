@@ -11,6 +11,10 @@ import { authGuard } from './core/guards/auth.guard';
 import { roleGuard } from './core/guards/role.guard';
 import { Role } from './core/models/user.model';
 import { AnalyticsDashboardComponent } from './features/analytics-dashboard/analytics-dashboard.component';
+import { DashboardComponent } from './features/dashboard/dashboard.component';
+import { EmployeesComponent } from './features/employees/employees.component';
+import { AllocationsComponent } from './features/allocations/allocations.component';
+import { SkillsMatrixComponent } from './features/skills/skills-matrix/skills-matrix.component';
 
 export const routes: Routes = [
   {
@@ -34,7 +38,7 @@ export const routes: Routes = [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       {
         path: 'dashboard',
-        component: PlaceholderComponent,
+        component: DashboardComponent,
         canActivate: [roleGuard],
         data: {
           title: 'Dashboard',
@@ -52,7 +56,7 @@ export const routes: Routes = [
       },
       {
         path: 'employees',
-        component: PlaceholderComponent,
+        component: EmployeesComponent,
         canActivate: [roleGuard],
         data: {
           title: 'Employees',
@@ -79,7 +83,7 @@ export const routes: Routes = [
       },
       {
         path: 'allocations',
-        component: PlaceholderComponent,
+        component: AllocationsComponent,
         canActivate: [roleGuard],
         data: {
           title: 'Allocations',
@@ -88,7 +92,7 @@ export const routes: Routes = [
       },
       {
         path: 'skills',
-        component: PlaceholderComponent,
+        component: SkillsMatrixComponent,
         canActivate: [roleGuard],
         data: {
           title: 'Skills Matrix',

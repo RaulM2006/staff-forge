@@ -1,8 +1,10 @@
 package com.staffforge.allocation;
 
+import com.staffforge.allocation.dto.AllocationOverviewDto;
 import com.staffforge.allocation.dto.AllocationResponseDto;
 import com.staffforge.allocation.dto.CreateAllocationRequestDto;
 import com.staffforge.allocation.dto.MyAllocationResponseDto;
+import com.staffforge.allocation.exception.AllocationNotFoundException;
 import com.staffforge.allocation.exception.DuplicateAllocationException;
 import com.staffforge.allocation.exception.InsufficientCapacityException;
 import com.staffforge.allocation.exception.InvalidAllocationDateException;
@@ -11,8 +13,10 @@ import com.staffforge.auth.exception.UserNotFoundException;
 import com.staffforge.employee.EmployeeProfile;
 import com.staffforge.employee.EmployeeProfileRepository;
 import com.staffforge.profile.exception.ProfileNotFoundException;
+import com.staffforge.project.Project;
 import com.staffforge.project.ProjectPosition;
 import com.staffforge.project.ProjectPositionRepository;
+import com.staffforge.project.ProjectStatus;
 import com.staffforge.user.User;
 import com.staffforge.user.UserRepository;
 import org.springframework.stereotype.Service;
@@ -98,5 +102,45 @@ public class AllocationService {
                 .stream()
                 .map(MyAllocationResponseDto::fromEntity)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AllocationOverviewDto> getAllAllocations() {
+        return allocationRepository.findAllWithDetails()
+                .stream()
+                .map(AllocationOverviewDto::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public void deleteAllocation(Long allocationId) {
+        Allocation allocation = allocationRepository.findById(allocationId)
+                .orElseThrow(() -> new AllocationNotFoundException(
+                        "Allocation not found with id: " + allocationId
+                ));
+
+        if (shouldRestoreCapacity(allocation)) {
+            employeeProfileRepository.findByUserId(allocation.getUser().getId())
+                    .ifPresent(profile -> {
+                        int current = profile.getCapacityPercentage() != null ? profile.getCapacityPercentage() : 0;
+                        int restored = Math.min(100, current + allocation.getAllocationPercentage());
+                        profile.setCapacityPercentage(restored);
+                        employeeProfileRepository.save(profile);
+                    });
+        }
+
+        allocationRepository.delete(allocation);
+    }
+
+    private boolean shouldRestoreCapacity(Allocation allocation) {
+        Project project = allocation.getPosition() != null ? allocation.getPosition().getProject() : null;
+        if (project != null) {
+            ProjectStatus status = project.getStatus();
+            if (status == ProjectStatus.COMPLETED || status == ProjectStatus.CANCELLED) {
+                return false;
+            }
+        }
+        LocalDate endDate = allocation.getEndDate();
+        return endDate == null || !endDate.isBefore(LocalDate.now());
     }
 }

@@ -17,6 +17,28 @@ export interface MyAllocation {
   createdAt?: string;
 }
 
+export interface AllocationOverview {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  employeeEmail: string;
+  jobTitle: string | null;
+  department: string | null;
+  employeeSeniorityLevel: SeniorityLevel | null;
+  availableCapacityPercentage: number | null;
+  positionId: number;
+  positionTitle: string;
+  positionSeniorityLevel: SeniorityLevel;
+  projectId: number;
+  projectName: string;
+  projectStatus: ProjectStatus;
+  projectManagerName: string | null;
+  allocationPercentage: number;
+  startDate: string;
+  endDate: string | null;
+  createdAt?: string;
+}
+
 export interface CreateAllocationRequest {
   employeeId: number;
   positionId: number;
@@ -35,6 +57,28 @@ export interface AllocationResponse {
   projectName: string | null;
   allocationPercentage: number;
   remainingCapacityPercentage: number;
+  startDate: string;
+  endDate: string | null;
+  createdAt?: string;
+}
+
+export interface AllocationOverview {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  employeeEmail: string;
+  jobTitle: string | null;
+  department: string | null;
+  employeeSeniorityLevel: SeniorityLevel | null;
+  availableCapacityPercentage: number | null;
+  positionId: number;
+  positionTitle: string;
+  positionSeniorityLevel: SeniorityLevel;
+  projectId: number;
+  projectName: string;
+  projectStatus: ProjectStatus;
+  projectManagerName: string | null;
+  allocationPercentage: number;
   startDate: string;
   endDate: string | null;
   createdAt?: string;

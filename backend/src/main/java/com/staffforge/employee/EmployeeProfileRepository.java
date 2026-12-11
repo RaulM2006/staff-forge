@@ -18,4 +18,13 @@ public interface EmployeeProfileRepository extends JpaRepository<EmployeeProfile
 
     @Query("SELECT ep FROM EmployeeProfile ep JOIN FETCH ep.user u WHERE u.enabled = true")
     List<EmployeeProfile> findAllEnabledWithUser();
+
+    @Query("""
+            SELECT ep FROM EmployeeProfile ep
+            JOIN FETCH ep.user u
+            LEFT JOIN FETCH ep.employeeSkills es
+            LEFT JOIN FETCH es.skill
+            WHERE u.enabled = true
+            """)
+    List<EmployeeProfile> findAllEnabledWithUserAndSkills();
 }
