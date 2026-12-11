@@ -95,4 +95,75 @@ class MatchServiceTest {
         assertEquals(List.of(), second.matchedSkills());
         assertEquals(10.0, second.finalScore());
     }
+
+    @Test
+    void shouldHandleExactSkillMatch() {
+        LocalDate today = LocalDate.of(2026, 12, 6);
+        when(positionRepository.existsById(10L)).thenReturn(true);
+        when(positionRepository.findRankedEngineerMatches(10L, today))
+                .thenReturn(List.<Object[]>of(exactMatchRow("Java||Spring Boot", 100)));
+
+        List<EngineerMatchResponseDto> result = matchService.getMatchesForPosition(10L, today);
+
+        assertEquals(1, result.size());
+        assertEquals(100.0, result.get(0).skillMatchScore());
+        assertEquals(2, result.get(0).matchedSkillsCount());
+        assertEquals(List.of("Java", "Spring Boot"), result.get(0).matchedSkills());
+    }
+
+    @Test
+    void shouldHandlePartialSkillMatch() {
+        LocalDate today = LocalDate.of(2026, 12, 6);
+        when(positionRepository.existsById(10L)).thenReturn(true);
+        when(positionRepository.findRankedEngineerMatches(10L, today))
+                .thenReturn(List.<Object[]>of(exactMatchRow("Java", 50)));
+
+        List<EngineerMatchResponseDto> result = matchService.getMatchesForPosition(10L, today);
+
+        assertEquals(1, result.size());
+        assertEquals(50.0, result.get(0).skillMatchScore());
+        assertEquals(List.of("Java"), result.get(0).matchedSkills());
+    }
+
+    @Test
+    void shouldHandleMissingExperienceLevelAndBlankMatchedSkills() {
+        LocalDate today = LocalDate.of(2026, 12, 6);
+        when(positionRepository.existsById(10L)).thenReturn(true);
+
+        Object[] row = exactMatchRow("  ", 0);
+        row[8] = null;
+        row[13] = 0;
+        row[14] = new BigDecimal("0.00");
+        when(positionRepository.findRankedEngineerMatches(10L, today)).thenReturn(List.<Object[]>of(row));
+
+        List<EngineerMatchResponseDto> result = matchService.getMatchesForPosition(10L, today);
+
+        assertEquals(1, result.size());
+        assertNull(result.get(0).seniorityLevel());
+        assertEquals(List.of(), result.get(0).matchedSkills());
+    }
+
+    @Test
+    void shouldFilterOutFullyBookedEngineer() {
+        LocalDate today = LocalDate.of(2026, 12, 6);
+        when(positionRepository.existsById(10L)).thenReturn(true);
+
+        Object[] row = exactMatchRow("Java", 100);
+        row[9] = 0;
+        when(positionRepository.findRankedEngineerMatches(10L, today)).thenReturn(List.<Object[]>of(row));
+
+        List<EngineerMatchResponseDto> result = matchService.getMatchesForPosition(10L, today);
+
+        assertTrue(result.isEmpty());
+    }
+
+    private Object[] exactMatchRow(String matchedSkills, double skillScore) {
+        return new Object[]{
+                1L, 100L, 200L, "Alice", "Popescu", "alice@staffforge.com",
+                "Senior Backend Developer", "Engineering", "SENIOR", 100,
+                2L, 2L, matchedSkills, 40,
+                new BigDecimal(skillScore == 100 ? "100.00" : skillScore == 50 ? "50.00" : "0.00"),
+                new BigDecimal("100.00"), new BigDecimal("100.00"), new BigDecimal("100.00")
+        };
+    }
 }
