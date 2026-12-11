@@ -1,5 +1,6 @@
 package com.staffforge.project;
 
+import com.staffforge.user.User;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -30,6 +31,10 @@ public class Project {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private ProjectStatus status = ProjectStatus.PLANNED;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "project_manager_id")
+    private User projectManager;
 
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProjectPosition> positions = new ArrayList<>();
@@ -77,6 +82,8 @@ public class Project {
     public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
     public ProjectStatus getStatus() { return status; }
     public void setStatus(ProjectStatus status) { this.status = status; }
+    public User getProjectManager() { return projectManager; }
+    public void setProjectManager(User projectManager) { this.projectManager = projectManager; }
     public List<ProjectPosition> getPositions() { return positions; }
     public void setPositions(List<ProjectPosition> positions) { this.positions = positions; }
     public LocalDateTime getCreatedAt() { return createdAt; }

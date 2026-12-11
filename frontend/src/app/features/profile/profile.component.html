@@ -7,39 +7,6 @@
     </p>
   </div>
 
-  <!-- Notification Banner -->
-  <div
-    *ngIf="notification() as notif"
-    class="p-4 rounded-lg flex items-center justify-between text-sm transition"
-    [ngClass]="{
-      'bg-green-50 border border-green-200 text-green-800': notif.type === 'success',
-      'bg-red-50 border border-red-200 text-red-800': notif.type === 'error'
-    }"
-    role="status"
-    aria-live="polite"
-    id="profile-notification"
-  >
-    <div class="flex items-center gap-2.5">
-      <svg *ngIf="notif.type === 'success'" class="w-5 h-5 text-green-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
-      </svg>
-      <svg *ngIf="notif.type === 'error'" class="w-5 h-5 text-red-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
-      </svg>
-      <span class="font-medium">{{ notif.message }}</span>
-    </div>
-    <button
-      type="button"
-      (click)="dismissNotification()"
-      class="text-slate-400 hover:text-slate-600 p-1"
-      aria-label="Dismiss notification"
-    >
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-      </svg>
-    </button>
-  </div>
-
   <!-- Loading State -->
   <div *ngIf="isLoading()" class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-500 shadow-sm">
     <svg class="animate-spin h-8 w-8 text-blue-600 mx-auto mb-3" fill="none" viewBox="0 0 24 24">
@@ -143,7 +110,130 @@
       </div>
     </div>
 
-    <!-- 2. Current Skills Section -->
+    <!-- 2. Resume / CV Card -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-4" id="profile-resume-section">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div
+            class="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
+            [ngClass]="hasResume() ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'"
+          >
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-lg font-bold text-slate-900 tracking-tight">Resume (PDF)</h2>
+              <span
+                *ngIf="hasResume()"
+                class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                id="resume-uploaded-badge"
+              >
+                Uploaded
+              </span>
+              <span
+                *ngIf="!hasResume()"
+                class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600"
+                id="resume-missing-badge"
+              >
+                Not uploaded
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              {{
+                hasResume()
+                  ? 'Your PDF resume is stored and visible to project managers during team matching.'
+                  : 'Upload your resume in PDF format (max 10 MB) so project managers can review your background.'
+              }}
+            </p>
+          </div>
+        </div>
+
+        <!-- Actions: View Resume + Upload/Replace PDF -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            *ngIf="hasResume()"
+            type="button"
+            (click)="onViewMyResume()"
+            [disabled]="isOpeningResume() || isUploadingResume()"
+            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-blue-800 hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-blue-600 disabled:opacity-50 transition"
+            id="view-my-resume-btn"
+          >
+            <svg
+              *ngIf="isOpeningResume()"
+              class="animate-spin h-4 w-4 text-blue-700"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <svg
+              *ngIf="!isOpeningResume()"
+              class="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            <span>{{ isOpeningResume() ? 'Opening...' : 'View Resume' }}</span>
+          </button>
+
+          <label
+            for="resume-file-input"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 focus-within:ring-2 focus-within:ring-offset-1 focus-within:ring-blue-600 transition cursor-pointer"
+            [ngClass]="{ 'opacity-60 pointer-events-none': isUploadingResume() }"
+            id="upload-resume-label"
+          >
+            <svg
+              *ngIf="isUploadingResume()"
+              class="animate-spin h-4 w-4 text-white"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <svg
+              *ngIf="!isUploadingResume()"
+              class="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span>{{ isUploadingResume() ? 'Uploading...' : (hasResume() ? 'Replace PDF' : 'Upload PDF') }}</span>
+            <input
+              id="resume-file-input"
+              type="file"
+              accept="application/pdf,.pdf"
+              (change)="onResumeFileSelected($event)"
+              [disabled]="isUploadingResume()"
+              class="sr-only"
+            />
+          </label>
+        </div>
+      </div>
+
+      <!-- Resume Error Alert -->
+      <div
+        *ngIf="resumeError() as err"
+        class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2"
+        role="alert"
+        id="resume-error-alert"
+      >
+        <svg class="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+          <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+        </svg>
+        <span class="font-medium">{{ err }}</span>
+      </div>
+    </div>
+
+    <!-- 3. Current Skills Section -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5" id="profile-skills-section">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100">
         <div class="flex items-center gap-2">

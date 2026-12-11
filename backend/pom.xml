@@ -87,6 +87,13 @@
             <artifactId>s3</artifactId>
         </dependency>
 
+        <!-- TOTP Two-Factor Authentication -->
+        <dependency>
+            <groupId>org.jboss.aerogear</groupId>
+            <artifactId>aerogear-otp-java</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
         <!-- JWT dependencies -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ProfileComponent } from './profile.component';
 import { ProfileService } from '../../core/services/profile.service';
 import { SkillService } from '../../core/services/skill.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { EmployeeSkill, Profile } from '../../core/models/profile.model';
 import { Skill } from '../../core/models/skill.model';
 import { of, throwError } from 'rxjs';
@@ -13,6 +14,7 @@ describe('ProfileComponent', () => {
   let fixture: ComponentFixture<ProfileComponent>;
   let profileServiceSpy: jasmine.SpyObj<ProfileService>;
   let skillServiceSpy: jasmine.SpyObj<SkillService>;
+  let notifySpy: jasmine.SpyObj<NotificationService>;
 
   const mockProfile: Profile = {
     id: 1,
@@ -47,8 +49,16 @@ describe('ProfileComponent', () => {
   ];
 
   beforeEach(async () => {
-    profileServiceSpy = jasmine.createSpyObj('ProfileService', ['getMyProfile', 'addSkill', 'removeSkill']);
+    profileServiceSpy = jasmine.createSpyObj('ProfileService', [
+      'getMyProfile',
+      'addSkill',
+      'removeSkill',
+      'uploadResume',
+      'getMyResume',
+      'openResumeBlob'
+    ]);
     skillServiceSpy = jasmine.createSpyObj('SkillService', ['getSkills']);
+    notifySpy = jasmine.createSpyObj('NotificationService', ['success', 'error', 'warning', 'info', 'dismiss']);
 
     profileServiceSpy.getMyProfile.and.returnValue(of(mockProfile));
     skillServiceSpy.getSkills.and.returnValue(of(mockGlobalSkills));
@@ -57,7 +67,8 @@ describe('ProfileComponent', () => {
       imports: [ProfileComponent],
       providers: [
         { provide: ProfileService, useValue: profileServiceSpy },
-        { provide: SkillService, useValue: skillServiceSpy }
+        { provide: SkillService, useValue: skillServiceSpy },
+        { provide: NotificationService, useValue: notifySpy }
       ]
     }).compileComponents();
 
@@ -172,8 +183,7 @@ describe('ProfileComponent', () => {
 
       // Verify form reset
       expect(component.skillIdControl?.value).toBe('');
-      expect(component.notification()?.type).toBe('success');
-      expect(component.notification()?.message).toContain('Angular');
+      expect(notifySpy.success).toHaveBeenCalledWith(jasmine.stringContaining('Angular'));
     });
 
     it('should display error message on 409 conflict when skill already associated', () => {
@@ -217,8 +227,7 @@ describe('ProfileComponent', () => {
       // Check empty state message appears dynamically
       const emptyState = fixture.debugElement.query(By.css('#no-skills-message'));
       expect(emptyState).toBeTruthy();
-      expect(component.notification()?.type).toBe('success');
-      expect(component.notification()?.message).toContain('TypeScript');
+      expect(notifySpy.success).toHaveBeenCalledWith(jasmine.stringContaining('TypeScript'));
     });
 
     it('should show error notification when skill removal fails', () => {
@@ -229,8 +238,7 @@ describe('ProfileComponent', () => {
       fixture.detectChanges();
 
       expect(component.profile()?.skills.length).toBe(1);
-      expect(component.notification()?.type).toBe('error');
-      expect(component.notification()?.message).toContain('Failed to remove');
+      expect(notifySpy.error).toHaveBeenCalledWith(jasmine.stringContaining('Failed to remove'));
     });
   });
 
@@ -246,6 +254,86 @@ describe('ProfileComponent', () => {
       const errorAlert = fixture.debugElement.query(By.css('[role="alert"]'));
       expect(errorAlert).toBeTruthy();
       expect(errorAlert.nativeElement.textContent).toContain('Failed to load profile');
+    });
+  });
+
+  describe('Resume Upload & View Flow', () => {
+    it('should reject non-PDF files without calling uploadResume', () => {
+      const txtFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+      const event = { target: { files: [txtFile], value: 'notes.txt' } } as unknown as Event;
+
+      component.onResumeFileSelected(event);
+      fixture.detectChanges();
+
+      expect(profileServiceSpy.uploadResume).not.toHaveBeenCalled();
+      expect(component.resumeError()).toContain('Only PDF');
+      expect(fixture.debugElement.query(By.css('#resume-error-alert'))).toBeTruthy();
+    });
+
+    it('should reject PDF files exceeding 10 MB', () => {
+      const oversizedFile = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'huge.pdf', {
+        type: 'application/pdf'
+      });
+      const event = { target: { files: [oversizedFile], value: 'huge.pdf' } } as unknown as Event;
+
+      component.onResumeFileSelected(event);
+      fixture.detectChanges();
+
+      expect(profileServiceSpy.uploadResume).not.toHaveBeenCalled();
+      expect(component.resumeError()).toContain('10 MB');
+    });
+
+    it('should upload a valid PDF, update profile resumeUrl, and show View Resume button', () => {
+      const pdfFile = new File(['%PDF-1.4'], 'cv.pdf', { type: 'application/pdf' });
+      const updatedProfile: Profile = {
+        ...mockProfile,
+        resumeUrl: 'http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf'
+      };
+      profileServiceSpy.uploadResume.and.returnValue(of(updatedProfile));
+
+      const event = { target: { files: [pdfFile], value: 'cv.pdf' } } as unknown as Event;
+      component.onResumeFileSelected(event);
+      fixture.detectChanges();
+
+      expect(profileServiceSpy.uploadResume).toHaveBeenCalledWith(pdfFile);
+      expect(component.hasResume()).toBeTrue();
+      expect(notifySpy.success).toHaveBeenCalledWith(
+        'Your PDF resume was uploaded successfully.'
+      );
+      expect(fixture.debugElement.query(By.css('#view-my-resume-btn'))).toBeTruthy();
+    });
+
+    it('should fetch and open the current user resume in a new tab', () => {
+      component.profile.set({
+        ...mockProfile,
+        resumeUrl: 'http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf'
+      });
+      fixture.detectChanges();
+
+      const fakeBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+      profileServiceSpy.getMyResume.and.returnValue(of(fakeBlob));
+      profileServiceSpy.openResumeBlob.and.returnValue(true);
+
+      component.onViewMyResume();
+
+      expect(profileServiceSpy.getMyResume).toHaveBeenCalled();
+      expect(profileServiceSpy.openResumeBlob).toHaveBeenCalledWith(fakeBlob);
+      expect(component.resumeError()).toBeNull();
+    });
+
+    it('should show error if viewing resume returns 404', () => {
+      component.profile.set({
+        ...mockProfile,
+        resumeUrl: 'http://localhost:9000/staffforge-resumes/resumes/10/resume.pdf'
+      });
+      profileServiceSpy.getMyResume.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' }))
+      );
+
+      component.onViewMyResume();
+      fixture.detectChanges();
+
+      expect(component.resumeError()).toContain('could not be found');
     });
   });
 });

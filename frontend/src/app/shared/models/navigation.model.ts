@@ -38,7 +38,14 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     label: 'Projects',
     icon: 'folder_open',
     route: '/projects',
-    roles: [Role.ADMIN, Role.PROJECT_MANAGER, Role.RESOURCE_MANAGER],
+    roles: [Role.ADMIN, Role.PROJECT_MANAGER],
+    group: 'primary'
+  },
+  {
+    label: 'My Projects',
+    icon: 'work_outline',
+    route: '/my-projects',
+    roles: [Role.ADMIN, Role.PROJECT_MANAGER, Role.RESOURCE_MANAGER, Role.HR, Role.EMPLOYEE],
     group: 'primary'
   },
   {
@@ -69,6 +76,13 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     icon: 'person',
     route: '/profile',
     roles: [Role.ADMIN, Role.PROJECT_MANAGER, Role.RESOURCE_MANAGER, Role.HR, Role.EMPLOYEE],
+    group: 'secondary'
+  },
+  {
+    label: '2FA Security',
+    icon: 'verified_user',
+    route: '/security/2fa',
+    roles: [Role.ADMIN, Role.PROJECT_MANAGER],
     group: 'secondary'
   },
   {

@@ -1,0 +1,653 @@
+<div class="sf-container space-y-6">
+  <!-- Page Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200">
+    <div>
+      <div class="flex items-center gap-2">
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Projects</h1>
+        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800">
+          PM &amp; Admin
+        </span>
+      </div>
+      <p class="mt-1 text-sm text-slate-500">
+        Track active projects, timelines, and the technical roles required for each team.
+      </p>
+    </div>
+
+    <div>
+      <button
+        type="button"
+        (click)="openCreateModal()"
+        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 shadow-sm transition"
+        id="new-project-button"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        <span>New Project</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Global Error Alert -->
+  <div
+    *ngIf="errorMessage() as error"
+    class="p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 flex items-center justify-between"
+    role="alert"
+  >
+    <div class="flex items-center gap-2">
+      <svg class="w-5 h-5 text-red-600" fill="currentColor" viewBox="0 0 20 20">
+        <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+      </svg>
+      <span>{{ error }}</span>
+    </div>
+    <button
+      type="button"
+      (click)="loadProjects()"
+      class="text-sm font-semibold text-red-700 underline hover:text-red-900"
+    >
+      Retry
+    </button>
+  </div>
+
+  <!-- Search & Status Filter Bar -->
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter projects by status">
+      <button
+        *ngFor="let opt of statusFilterOptions"
+        type="button"
+        (click)="statusFilter.set(opt.value)"
+        [attr.data-status-filter]="opt.value"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+        [ngClass]="
+          statusFilter() === opt.value
+            ? 'bg-blue-800 text-white shadow-sm'
+            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+        "
+      >
+        <span>{{ opt.label }}</span>
+        <span
+          class="px-1.5 py-0.5 rounded-full text-[11px]"
+          [ngClass]="
+            statusFilter() === opt.value
+              ? 'bg-blue-700 text-blue-100'
+              : 'bg-white text-slate-500'
+          "
+        >
+          {{ statusCounts()[opt.value] }}
+        </span>
+      </button>
+    </div>
+
+    <div class="flex items-center gap-3 w-full lg:w-auto">
+      <div class="relative w-full lg:w-72">
+        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </div>
+        <input
+          type="text"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          placeholder="Search projects or tech roles..."
+          class="block w-full pl-9 pr-8 py-2 rounded-lg border border-slate-300 text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition"
+          id="project-search-input"
+        />
+        <button
+          *ngIf="searchQuery()"
+          type="button"
+          (click)="searchQuery.set('')"
+          class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600"
+          aria-label="Clear search"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Projects Table Card -->
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <!-- Loading State -->
+    <div *ngIf="isLoading()" class="p-12 text-center text-slate-500">
+      <svg class="animate-spin h-8 w-8 text-blue-600 mx-auto mb-3" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+      </svg>
+      <p class="text-sm font-medium">Loading projects...</p>
+    </div>
+
+    <!-- Empty State -->
+    <div *ngIf="!isLoading() && filteredProjects().length === 0" class="p-12 text-center">
+      <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+        </svg>
+      </div>
+      <h3 class="text-sm font-semibold text-slate-900 mb-1">
+        {{ searchQuery() ? 'No matching projects found' : (statusFilter() === 'ALL' ? 'No projects yet' : 'No ' + formatStatus(statusFilter()).toLowerCase() + ' projects') }}
+      </h3>
+      <p class="text-xs text-slate-500 mb-4 max-w-sm mx-auto">
+        {{ searchQuery() ? 'Try adjusting your search or switching the status filter.' : 'Create a project and define the tech roles required to start staffing your team.' }}
+      </p>
+      <div class="flex items-center justify-center gap-2">
+        <button
+          *ngIf="statusFilter() !== 'ALL' && projects().length > 0"
+          type="button"
+          (click)="statusFilter.set('ALL')"
+          class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition"
+        >
+          Show All Projects ({{ projects().length }})
+        </button>
+        <button
+          type="button"
+          (click)="openCreateModal()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-800 hover:bg-blue-900 transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>New Project</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Projects Table -->
+    <div *ngIf="!isLoading() && filteredProjects().length > 0" class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-sm" id="projects-table">
+        <thead>
+          <tr class="bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+            <th scope="col" class="py-3.5 px-4 sm:px-6">Project</th>
+            <th scope="col" class="py-3.5 px-4 sm:px-6">Status</th>
+            <th scope="col" class="py-3.5 px-4 sm:px-6">Timeline</th>
+            <th scope="col" class="py-3.5 px-4 sm:px-6">Required Tech Roles</th>
+            <th scope="col" class="py-3.5 px-4 sm:px-6 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200">
+          <tr
+            *ngFor="let project of filteredProjects()"
+            class="hover:bg-slate-50/50 transition-colors align-top"
+            [attr.data-project-id]="project.id"
+          >
+            <!-- Project Name & Description -->
+            <td class="py-4 px-4 sm:px-6 max-w-xs">
+              <div class="font-semibold text-slate-900">{{ project.name }}</div>
+              <p *ngIf="project.description" class="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                {{ project.description }}
+              </p>
+              <span *ngIf="!project.description" class="text-xs text-slate-400 italic">
+                No description
+              </span>
+            </td>
+
+            <!-- Status -->
+            <td class="py-4 px-4 sm:px-6 whitespace-nowrap">
+              <span
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border"
+                [ngClass]="getStatusBadgeClass(project.status)"
+              >
+                {{ formatStatus(project.status) }}
+              </span>
+            </td>
+
+            <!-- Timeline -->
+            <td class="py-4 px-4 sm:px-6 whitespace-nowrap text-xs text-slate-600">
+              <div>{{ project.startDate | date:'mediumDate' }}</div>
+              <div class="text-slate-400">
+                to {{ project.endDate ? (project.endDate | date:'mediumDate') : 'Ongoing' }}
+              </div>
+            </td>
+
+            <!-- Required Tech Roles -->
+            <td class="py-4 px-4 sm:px-6">
+              <div *ngIf="project.positions && project.positions.length > 0; else noPositions" class="flex flex-col gap-2">
+                <div
+                  *ngFor="let pos of project.positions"
+                  class="inline-flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-50/70 text-indigo-900 border border-indigo-200/80"
+                  [title]="pos.description || pos.title"
+                >
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="truncate font-semibold">{{ pos.title }}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-[10px] font-bold text-indigo-700 flex-shrink-0">
+                      {{ pos.seniorityLevel }}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    (click)="openSmartMatchModal(project, pos)"
+                    [attr.data-find-team-btn]="pos.id"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition flex-shrink-0 whitespace-nowrap shadow-sm"
+                  >
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <span>Find Team</span>
+                  </button>
+                </div>
+              </div>
+              <ng-template #noPositions>
+                <span class="text-xs text-slate-400 italic">No tech roles defined yet</span>
+              </ng-template>
+            </td>
+
+            <!-- Actions -->
+            <td class="py-4 px-4 sm:px-6 text-right whitespace-nowrap">
+              <button
+                type="button"
+                (click)="openAddRoleModal(project)"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-700 hover:text-blue-900 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                [attr.data-add-role-btn]="project.id"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Add Role</span>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- Create Project Modal Dialog                                             -->
+<!-- ======================================================================= -->
+<div
+  *ngIf="isCreateModalOpen()"
+  class="fixed inset-0 z-50 overflow-y-auto"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="create-project-modal-title"
+>
+  <div
+    class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity"
+    (click)="closeCreateModal()"
+  ></div>
+
+  <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+    <div
+      class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-2xl border border-slate-200"
+      (click)="$event.stopPropagation()"
+    >
+      <!-- Header -->
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900" id="create-project-modal-title">
+            Create New Project
+          </h3>
+          <p class="text-xs text-slate-500">Define project details and the tech roles required.</p>
+        </div>
+        <button
+          type="button"
+          (click)="closeCreateModal()"
+          class="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 focus:outline-none"
+          aria-label="Close dialog"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <form [formGroup]="createProjectForm" (ngSubmit)="onCreateProject()" novalidate class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <!-- Error Banner -->
+        <div
+          *ngIf="modalErrorMessage() as modalErr"
+          class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2"
+          role="alert"
+        >
+          <span class="font-medium">{{ modalErr }}</span>
+        </div>
+
+        <!-- Project Name & Status -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="sm:col-span-2">
+            <label for="project-name" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+              Project Name <span class="text-red-500">*</span>
+            </label>
+            <input
+              id="project-name"
+              type="text"
+              formControlName="name"
+              placeholder="e.g., StaffForge Core Platform"
+              class="block w-full px-3 py-2 rounded-lg border text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition"
+              [ngClass]="{
+                'border-red-500 focus:ring-red-500': nameControl?.invalid && (nameControl?.dirty || nameControl?.touched),
+                'border-slate-300': !(nameControl?.invalid && (nameControl?.dirty || nameControl?.touched))
+              }"
+            />
+            <div
+              *ngIf="nameControl?.invalid && (nameControl?.dirty || nameControl?.touched)"
+              class="mt-1 text-xs text-red-600"
+              role="alert"
+            >
+              <span *ngIf="nameControl?.errors?.['required']">Project name is required.</span>
+              <span *ngIf="nameControl?.errors?.['maxlength']">Must not exceed 150 characters.</span>
+            </div>
+          </div>
+
+          <div>
+            <label for="project-status" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+              Status <span class="text-red-500">*</span>
+            </label>
+            <select
+              id="project-status"
+              formControlName="status"
+              class="block w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition"
+            >
+              <option *ngFor="let opt of statusOptions" [value]="opt.value">{{ opt.label }}</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Description -->
+        <div>
+          <label for="project-description" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+            Description
+          </label>
+          <textarea
+            id="project-description"
+            rows="2"
+            formControlName="description"
+            placeholder="Brief project goals, client context, and deliverables..."
+            class="block w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition"
+          ></textarea>
+        </div>
+
+        <!-- Start Date & End Date -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="project-start-date" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+              Start Date <span class="text-red-500">*</span>
+            </label>
+            <input
+              id="project-start-date"
+              type="date"
+              formControlName="startDate"
+              class="block w-full px-3 py-2 rounded-lg border text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition"
+              [ngClass]="{
+                'border-red-500': startDateControl?.invalid && (startDateControl?.dirty || startDateControl?.touched),
+                'border-slate-300': !(startDateControl?.invalid && (startDateControl?.dirty || startDateControl?.touched))
+              }"
+            />
+            <div
+              *ngIf="startDateControl?.invalid && (startDateControl?.dirty || startDateControl?.touched)"
+              class="mt-1 text-xs text-red-600"
+              role="alert"
+            >
+              Start date is required.
+            </div>
+          </div>
+
+          <div>
+            <label for="project-end-date" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+              End Date
+            </label>
+            <input
+              id="project-end-date"
+              type="date"
+              formControlName="endDate"
+              class="block w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition"
+            />
+            <div
+              *ngIf="createProjectForm.errors?.['dateRangeInvalid']"
+              class="mt-1 text-xs text-red-600"
+              role="alert"
+              id="date-range-error"
+            >
+              End date must not be before start date.
+            </div>
+          </div>
+        </div>
+
+        <!-- Required Tech Roles (FormArray) -->
+        <div class="pt-3 border-t border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                Required Tech Roles
+              </h4>
+              <p class="text-xs text-slate-500">Define the positions and seniority levels needed for this project.</p>
+            </div>
+            <button
+              type="button"
+              (click)="addPositionRow()"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 transition"
+              id="add-position-row-button"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>Add Tech Role</span>
+            </button>
+          </div>
+
+          <div *ngIf="positionsArray.length === 0" class="p-4 rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-500">
+            No roles added yet. Click "Add Tech Role" to specify positions, or add them later.
+          </div>
+
+          <div formArrayName="positions" class="space-y-3">
+            <div
+              *ngFor="let posGroup of positionsArray.controls; let i = index"
+              [formGroupName]="i"
+              class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+              [attr.data-position-row]="i"
+            >
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                <div class="sm:col-span-6">
+                  <label class="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
+                    Role Title <span class="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    formControlName="title"
+                    placeholder="e.g., Backend Java Developer"
+                    class="block w-full px-2.5 py-1.5 rounded-lg border bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+                    [ngClass]="{
+                      'border-red-500': posGroup.get('title')?.invalid && (posGroup.get('title')?.dirty || posGroup.get('title')?.touched),
+                      'border-slate-300': !(posGroup.get('title')?.invalid && (posGroup.get('title')?.dirty || posGroup.get('title')?.touched))
+                    }"
+                  />
+                </div>
+
+                <div class="sm:col-span-4">
+                  <label class="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
+                    Seniority <span class="text-red-500">*</span>
+                  </label>
+                  <select
+                    formControlName="seniorityLevel"
+                    class="block w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+                  >
+                    <option *ngFor="let s of seniorityOptions" [value]="s.value">{{ s.label }}</option>
+                  </select>
+                </div>
+
+                <div class="sm:col-span-2 flex justify-end pt-5">
+                  <button
+                    type="button"
+                    (click)="removePositionRow(i)"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
+                    [attr.aria-label]="'Remove role ' + (i + 1)"
+                    [attr.data-remove-position]="i"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <input
+                  type="text"
+                  formControlName="description"
+                  placeholder="Optional role notes or key skills (e.g., Spring Boot, PostgreSQL)"
+                  class="block w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+          <button
+            type="button"
+            (click)="closeCreateModal()"
+            [disabled]="isSubmitting()"
+            class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            [disabled]="isSubmitting()"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-600 disabled:opacity-60 transition"
+            id="submit-project-button"
+          >
+            <span>{{ isSubmitting() ? 'Creating...' : 'Create Project' }}</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- Add Tech Role Modal Dialog (for existing project)                       -->
+<!-- ======================================================================= -->
+<div
+  *ngIf="selectedProjectForRole() as targetProject"
+  class="fixed inset-0 z-50 overflow-y-auto"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="add-role-modal-title"
+>
+  <div
+    class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity"
+    (click)="closeAddRoleModal()"
+  ></div>
+
+  <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+    <div
+      class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-md border border-slate-200"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900" id="add-role-modal-title">
+            Add Tech Role
+          </h3>
+          <p class="text-xs text-slate-500">{{ targetProject.name }}</p>
+        </div>
+        <button
+          type="button"
+          (click)="closeAddRoleModal()"
+          class="rounded-lg p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+          aria-label="Close dialog"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form [formGroup]="addRoleForm" (ngSubmit)="onAddRoleToProject()" novalidate class="p-6 space-y-4">
+        <div
+          *ngIf="roleModalErrorMessage() as roleErr"
+          class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs"
+          role="alert"
+        >
+          {{ roleErr }}
+        </div>
+
+        <div>
+          <label for="add-role-title" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+            Role Title <span class="text-red-500">*</span>
+          </label>
+          <input
+            id="add-role-title"
+            type="text"
+            formControlName="title"
+            placeholder="e.g., Angular Frontend Engineer"
+            class="block w-full px-3 py-2 rounded-lg border text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+            [ngClass]="{
+              'border-red-500': roleTitleControl?.invalid && (roleTitleControl?.dirty || roleTitleControl?.touched),
+              'border-slate-300': !(roleTitleControl?.invalid && (roleTitleControl?.dirty || roleTitleControl?.touched))
+            }"
+          />
+          <div
+            *ngIf="roleTitleControl?.invalid && (roleTitleControl?.dirty || roleTitleControl?.touched)"
+            class="mt-1 text-xs text-red-600"
+            role="alert"
+          >
+            Role title is required.
+          </div>
+        </div>
+
+        <div>
+          <label for="add-role-seniority" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+            Seniority Level <span class="text-red-500">*</span>
+          </label>
+          <select
+            id="add-role-seniority"
+            formControlName="seniorityLevel"
+            class="block w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+          >
+            <option *ngFor="let s of seniorityOptions" [value]="s.value">{{ s.label }}</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="add-role-description" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+            Description
+          </label>
+          <textarea
+            id="add-role-description"
+            rows="2"
+            formControlName="description"
+            placeholder="Key responsibilities or required tech stack..."
+            class="block w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 transition"
+          ></textarea>
+        </div>
+
+        <div class="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+          <button
+            type="button"
+            (click)="closeAddRoleModal()"
+            [disabled]="isAddingRole()"
+            class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            [disabled]="isAddingRole()"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-blue-800 hover:bg-blue-900 disabled:opacity-60 transition"
+            id="submit-add-role-button"
+          >
+            <span>{{ isAddingRole() ? 'Adding...' : 'Add Role' }}</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================================= -->
+<!-- Smart Match & Allocation Modal Dialog                                   -->
+<!-- ======================================================================= -->
+@if (smartMatchTarget(); as target) {
+  <app-smart-match-modal
+    [project]="target.project"
+    [position]="target.position"
+    (closed)="closeSmartMatchModal()"
+  />
+}

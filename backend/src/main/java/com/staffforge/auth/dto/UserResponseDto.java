@@ -15,10 +15,15 @@ public class UserResponseDto {
     private Role role;
     private List<String> roles;
     private boolean enabled;
+    private boolean totpEnabled;
 
     public UserResponseDto() {}
 
     public UserResponseDto(Long id, String email, String firstName, String lastName, Role role, List<String> roles, boolean enabled) {
+        this(id, email, firstName, lastName, role, roles, enabled, false);
+    }
+
+    public UserResponseDto(Long id, String email, String firstName, String lastName, Role role, List<String> roles, boolean enabled, boolean totpEnabled) {
         this.id = id;
         this.email = email;
         this.firstName = firstName;
@@ -26,6 +31,7 @@ public class UserResponseDto {
         this.role = role;
         this.roles = roles;
         this.enabled = enabled;
+        this.totpEnabled = totpEnabled;
     }
 
     public static UserResponseDto fromEntity(User user) {
@@ -42,7 +48,8 @@ public class UserResponseDto {
                 user.getLastName(),
                 user.getRole(),
                 rolesList,
-                user.isEnabled()
+                user.isEnabled(),
+                user.isTotpEnabled()
         );
     }
 
@@ -100,5 +107,13 @@ public class UserResponseDto {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public boolean isTotpEnabled() {
+        return totpEnabled;
+    }
+
+    public void setTotpEnabled(boolean totpEnabled) {
+        this.totpEnabled = totpEnabled;
     }
 }
