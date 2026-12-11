@@ -10,6 +10,7 @@ import { MyProjectsComponent } from './features/my-projects/my-projects.componen
 import { authGuard } from './core/guards/auth.guard';
 import { roleGuard } from './core/guards/role.guard';
 import { Role } from './core/models/user.model';
+import { AnalyticsDashboardComponent } from './features/analytics-dashboard/analytics-dashboard.component';
 
 export const routes: Routes = [
   {
@@ -101,6 +102,15 @@ export const routes: Routes = [
         data: {
           title: 'Skill Catalog',
           roles: [Role.ADMIN]
+        }
+      },
+      {
+        path: 'analytics',
+        component: AnalyticsDashboardComponent,
+        canActivate: [roleGuard],
+        data: {
+          title: 'Analytics',
+          roles: [Role.ADMIN, Role.PROJECT_MANAGER]
         }
       },
       {
